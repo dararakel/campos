@@ -10,6 +10,37 @@ const sb = (window.supabase && window.supabase.createClient)
 const CHAVE = 'campos_dados_v1';
 let dados = carregarLocal();
 
+function horariosPadrao(abre = 8, fecha = 24, abreSab = 9, fechaSab = 20) {
+  return {
+    0: { aberto: false, abre: 9, fecha: 20 },
+    1: { aberto: true, abre, fecha },
+    2: { aberto: true, abre, fecha },
+    3: { aberto: true, abre, fecha },
+    4: { aberto: true, abre, fecha },
+    5: { aberto: true, abre, fecha },
+    6: { aberto: true, abre: abreSab, fecha: fechaSab },
+  };
+}
+
+function normalizarHorarios(d) {
+  const base = horariosPadrao(d.abre ?? 8, d.fecha ?? 24, d.abreSab ?? 9, d.fechaSab ?? 20);
+  if (!d.horarios || typeof d.horarios !== 'object') {
+    d.horarios = base;
+    return;
+  }
+  for (let i = 0; i <= 6; i++) {
+    const h = d.horarios[i] || d.horarios[String(i)];
+    if (!h || typeof h !== 'object') {
+      d.horarios[i] = base[i];
+    } else {
+      const abre = Number(h.abre ?? base[i].abre);
+      let fecha = Number(h.fecha ?? base[i].fecha);
+      if (fecha <= abre) fecha = Math.min(24, abre + 1);
+      d.horarios[i] = { aberto: Boolean(h.aberto), abre, fecha };
+    }
+  }
+}
+
 function carregarLocal() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(CHAVE)); } catch (e) { /* ignora */ }
@@ -18,6 +49,7 @@ function carregarLocal() {
   if (d.fecha == null) d.fecha = 24;
   if (d.abreSab == null) d.abreSab = 9;
   if (d.fechaSab == null) d.fechaSab = 20;
+  normalizarHorarios(d);
   return d;
 }
 function salvarLocal() { localStorage.setItem(CHAVE, JSON.stringify(dados)); }
@@ -81,6 +113,11 @@ async function sincronizar() {
       dados.precoHora = Number(cfgRes.data.preco_hora) || 0;
       dados.abre = Number(cfgRes.data.abre ?? 8);
       dados.fecha = Number(cfgRes.data.fecha ?? 24);
+      if (!dados.horariosPersonalizados) {
+        for (let i = 1; i <= 5; i++) {
+          dados.horarios[i] = { aberto: true, abre: dados.abre, fecha: dados.fecha };
+        }
+      }
     }
     dados.reservas = (resRes.data || []).map(rowParaReserva);
     salvarLocal();
@@ -295,7 +332,7 @@ function atualizarFiltros() {
   if (total > 0 && n > 0) txt += `<br>Por jogador: <strong>${brl(valorPorJogador(total, n))}</strong>`;
   const data = $('#fData').value;
   if (data && expedienteDia(data).fechado) {
-    txt = '⚠️ Fechado aos domingos.';
+    txt = '⚠️ Fechado neste dia.';
   }
   $('#totalPrev').innerHTML = txt;
   const lista = dados.reservas
@@ -343,7 +380,7 @@ $('#btnReservar').addEventListener('click', () => {
   const total = lerValorReserva();
   if (total <= 0) { erro.textContent = 'Informe o valor da reserva (ou defina o valor da hora no ⚙).'; return; }
   if (!data || !hora) { erro.textContent = 'Escolha a data e o horário.'; return; }
-  if (expedienteDia(data).fechado) { erro.textContent = 'Fechado aos domingos.'; return; }
+  if (expedienteDia(data).fechado) { erro.textContent = 'Fechado neste dia.'; return; }
   if (!capitao) { erro.textContent = 'Informe o nome do capitão.'; return; }
   const c = conflita(campoAtual, data, hora, dur);
   if (c) { erro.textContent = `Horário ocupado (reserva de ${c.capitao} às ${c.hora}).`; return; }
@@ -574,9 +611,9 @@ let calFiltroFim = null; // minutos desde 00:00 (ou null = sem limite final)
 
 function expedienteDia(dataISO) {
   const dia = deISO(dataISO).getDay();
-  if (dia === 0) return { abre: 0, fecha: 0, fechado: true };
-  if (dia === 6) return { abre: dados.abreSab, fecha: dados.fechaSab, fechado: false };
-  return { abre: dados.abre, fecha: dados.fecha, fechado: false };
+  const h = (dados.horarios && dados.horarios[dia]) || { aberto: dia !== 0, abre: dados.abre, fecha: dados.fecha };
+  if (!h.aberto) return { abre: 0, fecha: 0, fechado: true };
+  return { abre: h.abre, fecha: h.fecha, fechado: false };
 }
 
 function horariosDia(dataISO) {
@@ -599,8 +636,9 @@ function preencherFiltroHoraCal() {
   const selIni = $('#calFiltroIni');
   const selFim = $('#calFiltroFim');
   if (!selIni || !selFim) return;
-  const minAbre = Math.min(dados.abre, dados.abreSab);
-  const maxFecha = Math.max(dados.fecha, dados.fechaSab);
+  const abertos = Object.values(dados.horarios || {}).filter((h) => h && h.aberto);
+  const minAbre = abertos.length ? Math.min(...abertos.map((h) => h.abre)) : dados.abre;
+  const maxFecha = abertos.length ? Math.max(...abertos.map((h) => h.fecha)) : dados.fecha;
 
   selIni.innerHTML = '<option value="">Início</option>';
   for (let m = minAbre * 60; m < maxFecha * 60; m += 30) {
@@ -702,7 +740,7 @@ function renderSlots() {
   const agoraMin = agora.getHours() * 60 + agora.getMinutes();
   const hoje = hojeISO();
   if (expedienteDia(calDia).fechado) {
-    box.innerHTML = '<p class="sub">Fechado aos domingos.</p>';
+    box.innerHTML = '<p class="sub">Fechado neste dia.</p>';
     return;
   }
   let hs = horariosDia(calDia);
@@ -995,40 +1033,93 @@ $('#relCampo').addEventListener('change', renderRelatorio);
 $('#btnExportarPdf').addEventListener('click', exportarRelatorioPDF);
 
 // ---------- Adm ----------
-(function preencherHoras() {
-  const abre = $('#admAbre'), fecha = $('#admFecha');
-  const abreSab = $('#admAbreSab'), fechaSab = $('#admFechaSab');
-  for (let h = 0; h <= 23; h++) {
-    const lbl = `${String(h).padStart(2, '0')}:00`;
-    abre.add(new Option(lbl, h));
-    abreSab.add(new Option(lbl, h));
-  }
-  for (let h = 1; h <= 24; h++) {
-    const lbl = h === 24 ? '00:00 (meia-noite)' : `${String(h).padStart(2, '0')}:00`;
-    fecha.add(new Option(lbl, h));
-    fechaSab.add(new Option(lbl, h));
-  }
+const ORDEM_DIAS = [
+  { d: 1, nome: 'Seg' },
+  { d: 2, nome: 'Ter' },
+  { d: 3, nome: 'Qua' },
+  { d: 4, nome: 'Qui' },
+  { d: 5, nome: 'Sex' },
+  { d: 6, nome: 'Sáb' },
+  { d: 0, nome: 'Dom' },
+];
+
+(function construirAdmDias() {
+  const box = $('#admDias');
+  if (!box) return;
+  box.innerHTML = '';
+  ORDEM_DIAS.forEach(({ d, nome }) => {
+    const row = document.createElement('div');
+    row.className = 'adm-dia';
+    row.dataset.dia = d;
+
+    const lbl = document.createElement('label');
+    lbl.className = 'dia-check';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.id = `admAberto_${d}`;
+    lbl.append(chk, document.createTextNode(nome));
+
+    const selAbre = document.createElement('select');
+    selAbre.id = `admAbre_${d}`;
+    selAbre.setAttribute('aria-label', `${nome} abre às`);
+    for (let h = 0; h <= 23; h++) selAbre.add(new Option(`${String(h).padStart(2, '0')}:00`, h));
+
+    const ate = document.createElement('span');
+    ate.className = 'ate';
+    ate.textContent = 'às';
+
+    const selFecha = document.createElement('select');
+    selFecha.id = `admFecha_${d}`;
+    selFecha.setAttribute('aria-label', `${nome} fecha às`);
+    for (let h = 1; h <= 24; h++) selFecha.add(new Option(h === 24 ? '00:00' : `${String(h).padStart(2, '0')}:00`, h));
+
+    chk.addEventListener('change', () => {
+      const aberto = chk.checked;
+      selAbre.disabled = !aberto;
+      selFecha.disabled = !aberto;
+      row.classList.toggle('fechado', !aberto);
+    });
+
+    row.append(lbl, selAbre, ate, selFecha);
+    box.appendChild(row);
+  });
 })();
 
 $('#btnAdm').addEventListener('click', () => {
+  normalizarHorarios(dados);
   $('#admPreco').value = dados.precoHora || '';
-  $('#admAbre').value = dados.abre;
-  $('#admFecha').value = dados.fecha;
-  $('#admAbreSab').value = dados.abreSab;
-  $('#admFechaSab').value = dados.fechaSab;
+  ORDEM_DIAS.forEach(({ d }) => {
+    const h = dados.horarios[d];
+    const chk = $(`#admAberto_${d}`);
+    const selA = $(`#admAbre_${d}`);
+    const selF = $(`#admFecha_${d}`);
+    const row = chk.closest('.adm-dia');
+    chk.checked = Boolean(h.aberto);
+    selA.value = h.abre;
+    selF.value = h.fecha;
+    selA.disabled = !h.aberto;
+    selF.disabled = !h.aberto;
+    row.classList.toggle('fechado', !h.aberto);
+  });
   $('#dlgAdm').showModal();
 });
 $('#dlgAdm').addEventListener('close', () => {
   if ($('#dlgAdm').returnValue !== 'ok') return;
   const v = parseFloat(String($('#admPreco').value).replace(',', '.'));
   dados.precoHora = isNaN(v) || v < 0 ? 0 : Math.round(v * 100) / 100;
-  let abre = Number($('#admAbre').value), fecha = Number($('#admFecha').value);
-  if (fecha <= abre) fecha = Math.min(24, abre + 1);
-  let abreSab = Number($('#admAbreSab').value), fechaSab = Number($('#admFechaSab').value);
-  if (fechaSab <= abreSab) fechaSab = Math.min(24, abreSab + 1);
-  dados.abre = abre; dados.fecha = fecha;
-  dados.abreSab = abreSab; dados.fechaSab = fechaSab;
+  ORDEM_DIAS.forEach(({ d }) => {
+    const aberto = $(`#admAberto_${d}`).checked;
+    const abre = Number($(`#admAbre_${d}`).value);
+    let fecha = Number($(`#admFecha_${d}`).value);
+    if (fecha <= abre) fecha = Math.min(24, abre + 1);
+    dados.horarios[d] = { aberto, abre, fecha };
+  });
+  const primeiroUtil = [1, 2, 3, 4, 5].map((i) => dados.horarios[i]).find((h) => h.aberto);
+  if (primeiroUtil) { dados.abre = primeiroUtil.abre; dados.fecha = primeiroUtil.fecha; }
+  if (dados.horarios[6]) { dados.abreSab = dados.horarios[6].abre; dados.fechaSab = dados.horarios[6].fecha; }
+  dados.horariosPersonalizados = true;
   salvarConfig();
+  preencherFiltroHoraCal();
   const fn = historico[historico.length - 1];
   if (fn) fn();
 });

@@ -213,9 +213,23 @@ input:focus, select:focus { outline: 2px solid var(--verde2); border-color: tran
 .tabela th { color: var(--cinza); font-weight: 600; font-size: .8rem; }
 .lista-dia li small { display: block; color: var(--cinza); font-weight: 400; }
 
-dialog { border: 0; padding: 0; border-radius: 12px; width: min(92vw, 400px); background: transparent; }
+dialog { border: 0; padding: 0; border-radius: 12px; width: min(94vw, 440px); max-height: 92vh; background: transparent; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
-dialog .card { margin: 0; }
+dialog .card { margin: 0; max-height: 92vh; overflow-y: auto; }
+
+.adm-dias { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.adm-dia {
+  display: grid; grid-template-columns: 74px 1fr auto 1fr; gap: 6px; align-items: center;
+  padding: 6px 8px; border-radius: 8px; background: var(--fundo);
+}
+.adm-dia.fechado { opacity: .55; }
+.adm-dia .dia-check {
+  display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600;
+  color: var(--texto); font-size: .9rem; cursor: pointer;
+}
+.adm-dia .dia-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--verde2); }
+.adm-dia select { margin: 0; padding: 6px 6px; font-size: .88rem; }
+.adm-dia .ate { font-size: .8rem; color: var(--cinza); text-align: center; }
 
 /* =========================================================
    VERSÃO PC (telas largas)
