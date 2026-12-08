@@ -550,13 +550,13 @@ let calMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let calDia = hojeISO();
 
 function horariosDia() {
-  const hs = [];
-  for (let h = dados.abre; h < dados.fecha; h++) hs.push(h);
-  return hs;
+  const mins = [];
+  for (let m = dados.abre * 60; m < dados.fecha * 60; m += 30) mins.push(m);
+  return mins;
 }
 
-function reservaNoHorario(campo, data, h) {
-  const ini = h * 60, fim = ini + 60;
+function reservaNoHorario(campo, data, min) {
+  const ini = min, fim = min + 30;
   return dados.reservas.find((r) => {
     if (r.campo !== campo || r.data !== data) return false;
     const i2 = paraMin(r.hora), f2 = i2 + r.duracao * 60;
@@ -612,20 +612,21 @@ function renderSlots() {
   const box = $('#calSlots');
   box.innerHTML = '';
   const agora = new Date();
+  const agoraMin = agora.getHours() * 60 + agora.getMinutes();
   const hoje = hojeISO();
   const hs = horariosDia();
   if (!hs.length) {
     box.innerHTML = '<p class="sub">Defina o horário de funcionamento no ⚙.</p>';
     return;
   }
-  hs.forEach((h) => {
+  hs.forEach((m) => {
     const linha = document.createElement('div');
     linha.className = 'slot-linha';
-    const hora = `${String(h).padStart(2, '0')}:00`;
+    const hora = deMin(m);
     linha.innerHTML = `<span class="slot-hora">${hora}</span>`;
-    const passado = calDia < hoje || (calDia === hoje && h < agora.getHours());
-    [1, 2].forEach((c) => {
-      const r = reservaNoHorario(c, calDia, h);
+    const passado = calDia < hoje || (calDia === hoje && (m + 30) <= agoraMin);
+    [2, 1].forEach((c) => {
+      const r = reservaNoHorario(c, calDia, m);
       const b = document.createElement('button');
       b.className = 'slot ' + (r ? 'ocupado' : 'livre') + (passado ? ' passado' : '');
       if (r) {
