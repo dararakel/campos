@@ -901,13 +901,22 @@ $('#dlgAdm').addEventListener('close', () => {
 let promptInstalacao = null;
 
 function estaInstalado() {
-  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  return window.matchMedia('(display-mode: standalone)').matches
+    || window.matchMedia('(display-mode: minimal-ui)').matches
+    || window.matchMedia('(display-mode: window-controls-overlay)').matches
+    || window.navigator.standalone === true;
+}
+
+function ehIOS() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 }
 
 function atualizarBotaoInstalar() {
   const box = $('#boxInstalar');
   if (!box) return;
-  box.classList.toggle('hidden', estaInstalado());
+  // Só mostra se NÃO estiver instalado E (navegador ofereceu instalação OU for iOS Safari)
+  const podeMostrar = !estaInstalado() && (Boolean(promptInstalacao) || ehIOS());
+  box.classList.toggle('hidden', !podeMostrar);
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -919,6 +928,11 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', () => {
   promptInstalacao = null;
   atualizarBotaoInstalar();
+});
+
+['standalone', 'minimal-ui', 'window-controls-overlay'].forEach((m) => {
+  const mq = window.matchMedia(`(display-mode: ${m})`);
+  if (mq.addEventListener) mq.addEventListener('change', atualizarBotaoInstalar);
 });
 
 const btnInstalar = $('#btnInstalar');
