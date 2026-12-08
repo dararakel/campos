@@ -67,6 +67,7 @@ function carregarLocal() {
   if (d.fecha == null) d.fecha = 24;
   if (d.abreSab == null) d.abreSab = 9;
   if (d.fechaSab == null) d.fechaSab = 20;
+  if (d.fecharFeriados == null) d.fecharFeriados = true;
   normalizarHorarios(d);
   return d;
 }
@@ -352,8 +353,13 @@ function atualizarFiltros() {
     : '⚠️ Informe o valor da reserva ou defina o valor da hora no ⚙.';
   if (total > 0 && n > 0) txt += `<br>Por jogador: <strong>${brl(valorPorJogador(total, n))}</strong>`;
   const data = $('#fData').value;
-  if (data && expedienteDia(data, campoAtual).fechado) {
-    txt = `⚠️ Campo ${campoAtual} fechado neste dia.`;
+  if (data) {
+    const exp = expedienteDia(data, campoAtual);
+    if (exp.fechado) {
+      txt = exp.feriado
+        ? `⚠️ Feriado (${exp.feriado}) — sem jogos nos campos.`
+        : `⚠️ Campo ${campoAtual} fechado neste dia.`;
+    }
   }
   $('#totalPrev').innerHTML = txt;
   const lista = dados.reservas
@@ -401,7 +407,13 @@ $('#btnReservar').addEventListener('click', () => {
   const total = lerValorReserva();
   if (total <= 0) { erro.textContent = 'Informe o valor da reserva (ou defina o valor da hora no ⚙).'; return; }
   if (!data || !hora) { erro.textContent = 'Escolha a data e o horário.'; return; }
-  if (expedienteDia(data, campoAtual).fechado) { erro.textContent = `Campo ${campoAtual} fechado neste dia.`; return; }
+  const expRes = expedienteDia(data, campoAtual);
+  if (expRes.fechado) {
+    erro.textContent = expRes.feriado
+      ? `Feriado (${expRes.feriado}) — sem jogos nos campos.`
+      : `Campo ${campoAtual} fechado neste dia.`;
+    return;
+  }
   if (!capitao) { erro.textContent = 'Informe o nome do capitão.'; return; }
   const c = conflita(campoAtual, data, hora, dur);
   if (c) { erro.textContent = `Horário ocupado (reserva de ${c.capitao} às ${c.hora}).`; return; }
@@ -630,13 +642,65 @@ let calDia = hojeISO();
 let calFiltroIni = null; // minutos desde 00:00 (ou null = sem limite inicial)
 let calFiltroFim = null; // minutos desde 00:00 (ou null = sem limite final)
 
+// ---------- Feriados de Goiânia (Nacionais + Municipais + Móveis) ----------
+const _cacheFeriados = {};
+
+function dataPascoa(ano) {
+  const a = ano % 19;
+  const b = Math.floor(ano / 100);
+  const c = ano % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(ano, mes - 1, dia);
+}
+
+function feriadosAnoGoiania(ano) {
+  if (_cacheFeriados[ano]) return _cacheFeriados[ano];
+  const pascoa = dataPascoa(ano);
+  const mapa = {
+    [`${ano}-01-01`]: 'Confraternização Universal',
+    [`${ano}-04-21`]: 'Tiradentes',
+    [`${ano}-05-01`]: 'Dia do Trabalhador',
+    [`${ano}-05-24`]: 'Nossa Sra. Auxiliadora (Padroeira de Goiânia)',
+    [`${ano}-09-07`]: 'Independência do Brasil',
+    [`${ano}-10-12`]: 'Nossa Sra. Aparecida',
+    [`${ano}-10-24`]: 'Aniversário de Goiânia',
+    [`${ano}-11-02`]: 'Finados',
+    [`${ano}-11-15`]: 'Proclamação da República',
+    [`${ano}-11-20`]: 'Consciência Negra',
+    [`${ano}-12-25`]: 'Natal',
+    [toISO(addDias(pascoa, -47))]: 'Carnaval',
+    [toISO(addDias(pascoa, -2))]: 'Sexta-feira Santa',
+    [toISO(addDias(pascoa, 60))]: 'Corpus Christi',
+  };
+  _cacheFeriados[ano] = mapa;
+  return mapa;
+}
+
+function feriadoGoiania(dataISO) {
+  if (!dataISO) return null;
+  const ano = Number(dataISO.slice(0, 4));
+  return feriadosAnoGoiania(ano)[dataISO] || null;
+}
+
 function expedienteDia(dataISO, campo) {
+  const fer = dados.fecharFeriados ? feriadoGoiania(dataISO) : null;
+  if (fer) return { abre: 0, fecha: 0, fechado: true, feriado: fer };
   const dia = deISO(dataISO).getDay();
   const c = campo === 1 || campo === 2 ? campo : 1;
   const mapa = dados.horariosCampos && dados.horariosCampos[c];
   const h = (mapa && mapa[dia]) || { aberto: dia !== 0, abre: dados.abre, fecha: dados.fecha };
-  if (!h.aberto) return { abre: 0, fecha: 0, fechado: true };
-  return { abre: h.abre, fecha: h.fecha, fechado: false };
+  if (!h.aberto) return { abre: 0, fecha: 0, fechado: true, feriado: null };
+  return { abre: h.abre, fecha: h.fecha, fechado: false, feriado: null };
 }
 
 function diaFechadoAmbos(dataISO) {
@@ -705,10 +769,11 @@ function reservaNoHorario(campo, data, min) {
 
 function statusDia(data) {
   if (diaFechadoAmbos(data)) {
+    const fer = dados.fecharFeriados ? feriadoGoiania(data) : null;
     const doDia = dados.reservas.filter((r) => r.data === data);
-    if (!doDia.length) return { cls: 'fechado', qtd: 0, fechado: true };
+    if (!doDia.length) return { cls: 'fechado', qtd: 0, fechado: true, feriado: fer };
     const tudoPago = doDia.every((r) => { const p = contarPagos(r); return p.ok === p.total; });
-    return { cls: tudoPago ? 'pago' : 'pendente', qtd: doDia.length, fechado: true };
+    return { cls: tudoPago ? 'pago' : 'pendente', qtd: doDia.length, fechado: true, feriado: fer };
   }
   if (calFiltroIni != null || calFiltroFim != null) {
     const hs = filtrarSlots(horariosDia(data));
@@ -762,7 +827,9 @@ function renderCalendario() {
     if (iso < hoje) b.classList.add('passado');
     if (iso === hoje) b.classList.add('hoje');
     if (iso === calDia) b.classList.add('sel');
-    b.innerHTML = `${d}${st.qtd ? `<small>${st.qtd} res.</small>` : (st.fechado ? '<small>Fechado</small>' : '')}`;
+    const subTxt = st.qtd ? `${st.qtd} res.` : (st.feriado ? 'Feriado' : (st.fechado ? 'Fechado' : ''));
+    if (st.feriado) b.title = `Feriado: ${st.feriado}`;
+    b.innerHTML = `${d}${subTxt ? `<small>${subTxt}</small>` : ''}`;
     b.addEventListener('click', () => { calDia = iso; renderCalendario(); });
     grid.appendChild(b);
   }
@@ -778,7 +845,10 @@ function renderSlots() {
   const agoraMin = agora.getHours() * 60 + agora.getMinutes();
   const hoje = hojeISO();
   if (diaFechadoAmbos(calDia)) {
-    box.innerHTML = '<p class="sub">Fechado neste dia.</p>';
+    const fer = dados.fecharFeriados ? feriadoGoiania(calDia) : null;
+    box.innerHTML = fer
+      ? `<p class="sub">Feriado em Goiânia: <strong>${esc(fer)}</strong> — sem jogos nos campos.</p>`
+      : '<p class="sub">Fechado neste dia.</p>';
     return;
   }
   let hs = horariosDia(calDia);
@@ -1187,6 +1257,7 @@ $('#btnCopiarHorarios').addEventListener('click', () => {
 $('#btnAdm').addEventListener('click', () => {
   normalizarHorarios(dados);
   $('#admPreco').value = dados.precoHora || '';
+  $('#admFeriados').checked = dados.fecharFeriados !== false;
   admRascunho = {
     1: clonarHorarios(dados.horariosCampos[1]),
     2: clonarHorarios(dados.horariosCampos[2]),
@@ -1200,6 +1271,7 @@ $('#dlgAdm').addEventListener('close', () => {
   salvarRascunhoAdmAtual();
   const v = parseFloat(String($('#admPreco').value).replace(',', '.'));
   dados.precoHora = isNaN(v) || v < 0 ? 0 : Math.round(v * 100) / 100;
+  dados.fecharFeriados = $('#admFeriados').checked;
   dados.horariosCampos = admRascunho;
   dados.horarios = clonarHorarios(dados.horariosCampos[1]);
   admRascunho = null;
