@@ -22,23 +22,41 @@ function horariosPadrao(abre = 8, fecha = 24, abreSab = 9, fechaSab = 20) {
   };
 }
 
-function normalizarHorarios(d) {
-  const base = horariosPadrao(d.abre ?? 8, d.fecha ?? 24, d.abreSab ?? 9, d.fechaSab ?? 20);
-  if (!d.horarios || typeof d.horarios !== 'object') {
-    d.horarios = base;
-    return;
-  }
+function clonarHorarios(src) {
+  const out = {};
   for (let i = 0; i <= 6; i++) {
-    const h = d.horarios[i] || d.horarios[String(i)];
+    const h = src[i] || src[String(i)];
+    out[i] = { aberto: Boolean(h.aberto), abre: Number(h.abre), fecha: Number(h.fecha) };
+  }
+  return out;
+}
+
+function normalizarMapaDias(mapa, base) {
+  const out = {};
+  for (let i = 0; i <= 6; i++) {
+    const h = mapa && (mapa[i] || mapa[String(i)]);
     if (!h || typeof h !== 'object') {
-      d.horarios[i] = base[i];
+      out[i] = { ...base[i] };
     } else {
       const abre = Number(h.abre ?? base[i].abre);
       let fecha = Number(h.fecha ?? base[i].fecha);
       if (fecha <= abre) fecha = Math.min(24, abre + 1);
-      d.horarios[i] = { aberto: Boolean(h.aberto), abre, fecha };
+      out[i] = { aberto: Boolean(h.aberto), abre, fecha };
     }
   }
+  return out;
+}
+
+function normalizarHorarios(d) {
+  const base = horariosPadrao(d.abre ?? 8, d.fecha ?? 24, d.abreSab ?? 9, d.fechaSab ?? 20);
+  const legado = (d.horarios && typeof d.horarios === 'object') ? normalizarMapaDias(d.horarios, base) : base;
+  if (!d.horariosCampos || typeof d.horariosCampos !== 'object') {
+    d.horariosCampos = { 1: clonarHorarios(legado), 2: clonarHorarios(legado) };
+  } else {
+    d.horariosCampos[1] = normalizarMapaDias(d.horariosCampos[1] || d.horariosCampos['1'], legado);
+    d.horariosCampos[2] = normalizarMapaDias(d.horariosCampos[2] || d.horariosCampos['2'], legado);
+  }
+  d.horarios = clonarHorarios(d.horariosCampos[1]);
 }
 
 function carregarLocal() {
@@ -114,9 +132,12 @@ async function sincronizar() {
       dados.abre = Number(cfgRes.data.abre ?? 8);
       dados.fecha = Number(cfgRes.data.fecha ?? 24);
       if (!dados.horariosPersonalizados) {
-        for (let i = 1; i <= 5; i++) {
-          dados.horarios[i] = { aberto: true, abre: dados.abre, fecha: dados.fecha };
-        }
+        [1, 2].forEach((c) => {
+          for (let i = 1; i <= 5; i++) {
+            dados.horariosCampos[c][i] = { aberto: true, abre: dados.abre, fecha: dados.fecha };
+          }
+        });
+        dados.horarios = clonarHorarios(dados.horariosCampos[1]);
       }
     }
     dados.reservas = (resRes.data || []).map(rowParaReserva);
@@ -331,8 +352,8 @@ function atualizarFiltros() {
     : '⚠️ Informe o valor da reserva ou defina o valor da hora no ⚙.';
   if (total > 0 && n > 0) txt += `<br>Por jogador: <strong>${brl(valorPorJogador(total, n))}</strong>`;
   const data = $('#fData').value;
-  if (data && expedienteDia(data).fechado) {
-    txt = '⚠️ Fechado neste dia.';
+  if (data && expedienteDia(data, campoAtual).fechado) {
+    txt = `⚠️ Campo ${campoAtual} fechado neste dia.`;
   }
   $('#totalPrev').innerHTML = txt;
   const lista = dados.reservas
@@ -380,7 +401,7 @@ $('#btnReservar').addEventListener('click', () => {
   const total = lerValorReserva();
   if (total <= 0) { erro.textContent = 'Informe o valor da reserva (ou defina o valor da hora no ⚙).'; return; }
   if (!data || !hora) { erro.textContent = 'Escolha a data e o horário.'; return; }
-  if (expedienteDia(data).fechado) { erro.textContent = 'Fechado neste dia.'; return; }
+  if (expedienteDia(data, campoAtual).fechado) { erro.textContent = `Campo ${campoAtual} fechado neste dia.`; return; }
   if (!capitao) { erro.textContent = 'Informe o nome do capitão.'; return; }
   const c = conflita(campoAtual, data, hora, dur);
   if (c) { erro.textContent = `Horário ocupado (reserva de ${c.capitao} às ${c.hora}).`; return; }
@@ -609,18 +630,35 @@ let calDia = hojeISO();
 let calFiltroIni = null; // minutos desde 00:00 (ou null = sem limite inicial)
 let calFiltroFim = null; // minutos desde 00:00 (ou null = sem limite final)
 
-function expedienteDia(dataISO) {
+function expedienteDia(dataISO, campo) {
   const dia = deISO(dataISO).getDay();
-  const h = (dados.horarios && dados.horarios[dia]) || { aberto: dia !== 0, abre: dados.abre, fecha: dados.fecha };
+  const c = campo === 1 || campo === 2 ? campo : 1;
+  const mapa = dados.horariosCampos && dados.horariosCampos[c];
+  const h = (mapa && mapa[dia]) || { aberto: dia !== 0, abre: dados.abre, fecha: dados.fecha };
   if (!h.aberto) return { abre: 0, fecha: 0, fechado: true };
   return { abre: h.abre, fecha: h.fecha, fechado: false };
 }
 
+function diaFechadoAmbos(dataISO) {
+  return expedienteDia(dataISO, 1).fechado && expedienteDia(dataISO, 2).fechado;
+}
+
+function campoAbertoNoMin(campo, dataISO, min) {
+  const exp = expedienteDia(dataISO, campo);
+  return !exp.fechado && min >= exp.abre * 60 && min < exp.fecha * 60;
+}
+
 function horariosDia(dataISO) {
-  const exp = expedienteDia(dataISO);
-  if (exp.fechado) return [];
+  const e1 = expedienteDia(dataISO, 1);
+  const e2 = expedienteDia(dataISO, 2);
+  if (e1.fechado && e2.fechado) return [];
+  const abertos = [e1, e2].filter((e) => !e.fechado);
+  const minAbre = Math.min(...abertos.map((e) => e.abre));
+  const maxFecha = Math.max(...abertos.map((e) => e.fecha));
   const mins = [];
-  for (let m = exp.abre * 60; m < exp.fecha * 60; m += 30) mins.push(m);
+  for (let m = minAbre * 60; m < maxFecha * 60; m += 30) {
+    if (campoAbertoNoMin(1, dataISO, m) || campoAbertoNoMin(2, dataISO, m)) mins.push(m);
+  }
   return mins;
 }
 
@@ -636,7 +674,8 @@ function preencherFiltroHoraCal() {
   const selIni = $('#calFiltroIni');
   const selFim = $('#calFiltroFim');
   if (!selIni || !selFim) return;
-  const abertos = Object.values(dados.horarios || {}).filter((h) => h && h.aberto);
+  const todos = [1, 2].flatMap((c) => Object.values((dados.horariosCampos && dados.horariosCampos[c]) || {}));
+  const abertos = todos.filter((h) => h && h.aberto);
   const minAbre = abertos.length ? Math.min(...abertos.map((h) => h.abre)) : dados.abre;
   const maxFecha = abertos.length ? Math.max(...abertos.map((h) => h.fecha)) : dados.fecha;
 
@@ -665,8 +704,7 @@ function reservaNoHorario(campo, data, min) {
 }
 
 function statusDia(data) {
-  const exp = expedienteDia(data);
-  if (exp.fechado) {
+  if (diaFechadoAmbos(data)) {
     const doDia = dados.reservas.filter((r) => r.data === data);
     if (!doDia.length) return { cls: 'fechado', qtd: 0, fechado: true };
     const tudoPago = doDia.every((r) => { const p = contarPagos(r); return p.ok === p.total; });
@@ -739,7 +777,7 @@ function renderSlots() {
   const agora = new Date();
   const agoraMin = agora.getHours() * 60 + agora.getMinutes();
   const hoje = hojeISO();
-  if (expedienteDia(calDia).fechado) {
+  if (diaFechadoAmbos(calDia)) {
     box.innerHTML = '<p class="sub">Fechado neste dia.</p>';
     return;
   }
@@ -771,6 +809,10 @@ function renderSlots() {
         b.textContent = r.capitao;
         b.title = `${r.hora}–${fimReserva(r)} · ${r.capitao} (${p.ok}/${p.total} pagos)`;
         b.addEventListener('click', () => ir(() => abrirDetalhe(r.id)));
+      } else if (!campoAbertoNoMin(c, calDia, m)) {
+        b.className = 'slot fechado';
+        b.textContent = 'Fechado';
+        b.disabled = true;
       } else {
         b.className = 'slot livre' + (passado ? ' passado' : '');
         b.textContent = 'Livre';
@@ -860,13 +902,16 @@ function dadosRelatorio() {
   const lista = campo ? doPeriodo.filter((r) => r.campo === campo) : doPeriodo;
   const s = resumir(lista);
   let horasAbertas = 0;
+  const camposAtivos = campo ? [campo] : [1, 2];
   let cur = deISO(iv.ini);
   for (let i = 0; i < iv.dias; i++) {
-    const exp = expedienteDia(toISO(cur));
-    horasAbertas += Math.max(0, exp.fecha - exp.abre);
+    const iso = toISO(cur);
+    camposAtivos.forEach((c) => {
+      const exp = expedienteDia(iso, c);
+      if (!exp.fechado) horasAbertas += Math.max(0, exp.fecha - exp.abre);
+    });
     cur = addDias(cur, 1);
   }
-  horasAbertas *= (campo ? 1 : 2);
   const ocupacao = horasAbertas ? Math.round((s.horas / horasAbertas) * 100) : 0;
 
   const porCampo = [1, 2].map((c) => ({ campo: c, ...resumir(doPeriodo.filter((r) => r.campo === c)) }));
@@ -1085,11 +1130,28 @@ const ORDEM_DIAS = [
   });
 })();
 
-$('#btnAdm').addEventListener('click', () => {
-  normalizarHorarios(dados);
-  $('#admPreco').value = dados.precoHora || '';
+let admCampoAtivo = 2;
+let admRascunho = null;
+
+function salvarRascunhoAdmAtual() {
+  if (!admRascunho) return;
   ORDEM_DIAS.forEach(({ d }) => {
-    const h = dados.horarios[d];
+    const aberto = $(`#admAberto_${d}`).checked;
+    const abre = Number($(`#admAbre_${d}`).value);
+    let fecha = Number($(`#admFecha_${d}`).value);
+    if (fecha <= abre) fecha = Math.min(24, abre + 1);
+    admRascunho[admCampoAtivo][d] = { aberto, abre, fecha };
+  });
+}
+
+function carregarRascunhoAdmNaTela() {
+  document.querySelectorAll('#admCampoTabs button').forEach((b) => {
+    b.classList.toggle('ativo', Number(b.dataset.campo) === admCampoAtivo);
+  });
+  const outro = admCampoAtivo === 2 ? 1 : 2;
+  $('#btnCopiarHorarios').textContent = `Copiar horários do Campo ${admCampoAtivo} para o Campo ${outro}`;
+  ORDEM_DIAS.forEach(({ d }) => {
+    const h = admRascunho[admCampoAtivo][d];
     const chk = $(`#admAberto_${d}`);
     const selA = $(`#admAbre_${d}`);
     const selF = $(`#admFecha_${d}`);
@@ -1101,22 +1163,49 @@ $('#btnAdm').addEventListener('click', () => {
     selF.disabled = !h.aberto;
     row.classList.toggle('fechado', !h.aberto);
   });
+}
+
+document.querySelectorAll('#admCampoTabs button').forEach((b) => {
+  b.addEventListener('click', () => {
+    salvarRascunhoAdmAtual();
+    admCampoAtivo = Number(b.dataset.campo);
+    carregarRascunhoAdmNaTela();
+  });
+});
+
+$('#btnCopiarHorarios').addEventListener('click', () => {
+  salvarRascunhoAdmAtual();
+  const outro = admCampoAtivo === 2 ? 1 : 2;
+  admRascunho[outro] = clonarHorarios(admRascunho[admCampoAtivo]);
+  const btn = $('#btnCopiarHorarios');
+  btn.textContent = `✓ Copiado para o Campo ${outro}!`;
+  setTimeout(() => {
+    if ($('#dlgAdm').open) btn.textContent = `Copiar horários do Campo ${admCampoAtivo} para o Campo ${outro}`;
+  }, 1500);
+});
+
+$('#btnAdm').addEventListener('click', () => {
+  normalizarHorarios(dados);
+  $('#admPreco').value = dados.precoHora || '';
+  admRascunho = {
+    1: clonarHorarios(dados.horariosCampos[1]),
+    2: clonarHorarios(dados.horariosCampos[2]),
+  };
+  admCampoAtivo = 2;
+  carregarRascunhoAdmNaTela();
   $('#dlgAdm').showModal();
 });
 $('#dlgAdm').addEventListener('close', () => {
-  if ($('#dlgAdm').returnValue !== 'ok') return;
+  if ($('#dlgAdm').returnValue !== 'ok') { admRascunho = null; return; }
+  salvarRascunhoAdmAtual();
   const v = parseFloat(String($('#admPreco').value).replace(',', '.'));
   dados.precoHora = isNaN(v) || v < 0 ? 0 : Math.round(v * 100) / 100;
-  ORDEM_DIAS.forEach(({ d }) => {
-    const aberto = $(`#admAberto_${d}`).checked;
-    const abre = Number($(`#admAbre_${d}`).value);
-    let fecha = Number($(`#admFecha_${d}`).value);
-    if (fecha <= abre) fecha = Math.min(24, abre + 1);
-    dados.horarios[d] = { aberto, abre, fecha };
-  });
-  const primeiroUtil = [1, 2, 3, 4, 5].map((i) => dados.horarios[i]).find((h) => h.aberto);
+  dados.horariosCampos = admRascunho;
+  dados.horarios = clonarHorarios(dados.horariosCampos[1]);
+  admRascunho = null;
+  const primeiroUtil = [1, 2, 3, 4, 5].map((i) => dados.horariosCampos[1][i]).find((h) => h.aberto);
   if (primeiroUtil) { dados.abre = primeiroUtil.abre; dados.fecha = primeiroUtil.fecha; }
-  if (dados.horarios[6]) { dados.abreSab = dados.horarios[6].abre; dados.fechaSab = dados.horarios[6].fecha; }
+  if (dados.horariosCampos[1][6]) { dados.abreSab = dados.horariosCampos[1][6].abre; dados.fechaSab = dados.horariosCampos[1][6].fecha; }
   dados.horariosPersonalizados = true;
   salvarConfig();
   preencherFiltroHoraCal();

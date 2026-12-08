@@ -215,7 +215,12 @@
         <input type="number" id="admPreco" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 150" />
       </label>
       <p class="sub" style="text-align:left;margin:6px 0 8px;font-weight:600">Horários por dia da semana</p>
+      <div id="admCampoTabs" class="adm-tabs">
+        <button type="button" data-campo="2" class="ativo">Campo 2</button>
+        <button type="button" data-campo="1">Campo 1</button>
+      </div>
       <div id="admDias" class="adm-dias"></div>
+      <button type="button" id="btnCopiarHorarios" class="btn btn-copiar">Copiar horários para o outro campo</button>
       <div class="acoes">
         <button value="cancel" class="btn">Cancelar</button>
         <button id="btnSalvarAdm" value="ok" class="btn primario">Salvar</button>
