@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Campos</title>
+  <meta name="theme-color" content="#0f5132" />
+  <meta name="description" content="Aluguel de campos de futebol por hora" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Campos" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <button id="btnVoltar" class="icon-btn hidden" aria-label="Voltar">&#8592;</button>
+    <h1 id="titulo">Campos</h1>
+    <button id="btnAdm" class="icon-btn" aria-label="Configurações do Adm">&#9881;</button>
+  </header>
+
+  <main>
+    <!-- TELA INICIAL -->
+    <section id="telaInicio" class="tela">
+      <p class="sub">Toque em um campo para reservar</p>
+      <div class="campos">
+        <button class="campo" data-campo="1" aria-label="Campo 1"></button>
+        <button class="campo" data-campo="2" aria-label="Campo 2"></button>
+      </div>
+      <p class="preco-info">Valor da hora: <strong id="precoInicio">—</strong></p>
+      <div class="acoes-inicio">
+        <button id="btnCalendario" class="btn">📅 Calendário</button>
+        <button id="btnRelatorio" class="btn primario">📊 Relatório</button>
+      </div>
+    </section>
+
+    <!-- TELA CALENDÁRIO -->
+    <section id="telaCalendario" class="tela hidden">
+      <div class="card">
+        <div class="nav-periodo">
+          <button id="calAnt" class="nav-btn" aria-label="Mês anterior">‹</button>
+          <strong id="calMes"></strong>
+          <button id="calProx" class="nav-btn" aria-label="Próximo mês">›</button>
+        </div>
+        <div class="cal-semana"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
+        <div id="calDias" class="cal-grid"></div>
+        <div class="legenda">
+          <span><i class="lg livre"></i>Livre</span>
+          <span><i class="lg parcial"></i>Parcial</span>
+          <span><i class="lg lotado"></i>Lotado</span>
+        </div>
+      </div>
+      <div class="card">
+        <h2 id="calDiaTitulo"></h2>
+        <div class="slots-cab"><span></span><span>Campo 1</span><span>Campo 2</span></div>
+        <div id="calSlots" class="slots"></div>
+      </div>
+    </section>
+
+    <!-- TELA RELATÓRIO -->
+    <section id="telaRelatorio" class="tela hidden">
+      <div class="card">
+        <div id="relPeriodo" class="segmentos">
+          <button data-p="dia">Dia</button>
+          <button data-p="semana">Semana</button>
+          <button data-p="mes" class="ativo">Mês</button>
+          <button data-p="ano">Ano</button>
+        </div>
+        <div class="nav-periodo">
+          <button id="relAnt" class="nav-btn" aria-label="Período anterior">‹</button>
+          <strong id="relRotulo"></strong>
+          <button id="relProx" class="nav-btn" aria-label="Próximo período">›</button>
+        </div>
+        <label>Campo
+          <select id="relCampo">
+            <option value="0">Todos</option>
+            <option value="1">Campo 1</option>
+            <option value="2">Campo 2</option>
+          </select>
+        </label>
+      </div>
+      <div id="relKpis" class="kpis"></div>
+      <div class="card">
+        <h2>Por campo</h2>
+        <div id="relPorCampo"></div>
+      </div>
+      <div class="card">
+        <h2>Reservas do período</h2>
+        <ul id="relLista" class="lista-dia"></ul>
+      </div>
+    </section>
+
+    <!-- TELA DE RESERVA (filtros) -->
+    <section id="telaReserva" class="tela hidden">
+      <div class="card">
+        <h2>Data e horário</h2>
+        <div class="grid2">
+          <label>Data<input type="date" id="fData" /></label>
+          <label>Horário<input type="time" id="fHora" step="1800" /></label>
+        </div>
+        <label>Duração
+          <select id="fDuracao">
+            <option value="1">1 hora</option>
+            <option value="1.5">1h30</option>
+            <option value="2">2 horas</option>
+            <option value="3">3 horas</option>
+          </select>
+        </label>
+        <div id="totalPrev" class="total-prev"></div>
+      </div>
+
+      <div class="card">
+        <h2>Reservas do dia</h2>
+        <ul id="listaDia" class="lista-dia"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Capitão e jogadores</h2>
+        <label>Nome do capitão<input type="text" id="fCapitao" placeholder="Ex.: João" /></label>
+        <label>Número de jogadores <small>(opcional)</small>
+          <input type="number" id="fJogadores" min="1" max="50" inputmode="numeric" placeholder="Vazio = capitão paga tudo" />
+        </label>
+        <button id="btnReservar" class="btn primario">Reservar</button>
+        <p id="erroReserva" class="erro"></p>
+      </div>
+    </section>
+
+    <!-- TELA DE DETALHE DA RESERVA -->
+    <section id="telaDetalhe" class="tela hidden">
+      <div class="card resumo" id="resumo"></div>
+      <div class="card">
+        <div class="linha-titulo">
+          <h2>Pagamentos</h2>
+          <span id="progresso" class="badge"></span>
+        </div>
+        <ul id="listaJogadores" class="lista-jog"></ul>
+      </div>
+      <button id="btnExcluir" class="btn perigo">Excluir reserva</button>
+    </section>
+  </main>
+
+  <!-- MODAL ADM -->
+  <dialog id="dlgAdm">
+    <form method="dialog" class="card">
+      <h2>Configurações do Adm</h2>
+      <label>Valor da hora (R$)
+        <input type="number" id="admPreco" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 150" />
+      </label>
+      <div class="grid2">
+        <label>Abre às<select id="admAbre"></select></label>
+        <label>Fecha às<select id="admFecha"></select></label>
+      </div>
+      <div class="acoes">
+        <button value="cancel" class="btn">Cancelar</button>
+        <button id="btnSalvarAdm" value="ok" class="btn primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="tplCampo">
+    <svg viewBox="0 0 68 105" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="listras" width="68" height="15" patternUnits="userSpaceOnUse">
+          <rect width="68" height="7.5" fill="#2e9e4f" />
+          <rect y="7.5" width="68" height="7.5" fill="#28903f" />
+        </pattern>
+      </defs>
+      <rect width="68" height="105" fill="url(#listras)" />
+      <g fill="none" stroke="#fff" stroke-width="0.6">
+        <rect x="3" y="3" width="62" height="99" />
+        <line x1="3" y1="52.5" x2="65" y2="52.5" />
+        <circle cx="34" cy="52.5" r="9.15" />
+        <rect x="13.85" y="3" width="40.3" height="16.5" />
+        <rect x="24.85" y="3" width="18.3" height="5.5" />
+        <rect x="13.85" y="85.5" width="40.3" height="16.5" />
+        <rect x="24.85" y="96.5" width="18.3" height="5.5" />
+        <path d="M26.7 19.5 A9.15 9.15 0 0 0 41.3 19.5" />
+        <path d="M26.7 85.5 A9.15 9.15 0 0 1 41.3 85.5" />
+        <rect x="30.3" y="0.8" width="7.4" height="2.2" />
+        <rect x="30.3" y="102" width="7.4" height="2.2" />
+      </g>
+      <g fill="#fff">
+        <circle cx="34" cy="52.5" r="0.7" />
+        <circle cx="34" cy="14" r="0.6" />
+        <circle cx="34" cy="91" r="0.6" />
+      </g>
+      <text class="num" x="34" y="60" text-anchor="middle"></text>
+    </svg>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
