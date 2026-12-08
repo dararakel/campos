@@ -177,6 +177,16 @@ input:focus, select:focus { outline: 2px solid var(--verde2); border-color: tran
 .lg.pago { background: #d1f2dc; border: 1px solid #7dd39e; }
 .lg.pendente { background: #f8c9c3; border: 1px solid #e6958b; }
 
+.cal-topo-slots {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex-wrap: wrap; margin-bottom: 10px;
+}
+.cal-topo-slots h2 { margin: 0; }
+.cal-filtro {
+  display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; color: var(--cinza);
+}
+.cal-filtro select { width: auto; margin: 0; padding: 6px 10px; font-size: .9rem; }
+
 .slots-cab, .slot-linha { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 6px; }
 .slots-cab span { font-size: .8rem; font-weight: 700; color: var(--cinza); text-align: center; padding-bottom: 4px; }
 .slot-linha { margin-bottom: 6px; align-items: stretch; }

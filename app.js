@@ -566,6 +566,7 @@ $('#btnExcluir').addEventListener('click', () => {
 // ---------- Calendário ----------
 let calMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let calDia = hojeISO();
+let calFiltroMin = null; // null = todos os horários; número = minutos desde 00:00
 
 function expedienteDia(dataISO) {
   const ehSab = deISO(dataISO).getDay() === 6;
@@ -581,6 +582,19 @@ function horariosDia(dataISO) {
   return mins;
 }
 
+function preencherFiltroHoraCal() {
+  const sel = $('#calFiltroHora');
+  if (!sel) return;
+  const minAbre = Math.min(dados.abre, dados.abreSab);
+  const maxFecha = Math.max(dados.fecha, dados.fechaSab);
+  sel.innerHTML = '<option value="">Todos</option>';
+  for (let m = minAbre * 60; m < maxFecha * 60; m += 30) {
+    sel.add(new Option(deMin(m), String(m)));
+  }
+  sel.value = calFiltroMin != null ? String(calFiltroMin) : '';
+  if (sel.value === '') calFiltroMin = null;
+}
+
 function reservaNoHorario(campo, data, min) {
   const ini = min, fim = min + 30;
   return dados.reservas.find((r) => {
@@ -591,6 +605,16 @@ function reservaNoHorario(campo, data, min) {
 }
 
 function statusDia(data) {
+  if (calFiltroMin != null) {
+    const exp = expedienteDia(data);
+    if (calFiltroMin < exp.abre * 60 || calFiltroMin >= exp.fecha * 60) {
+      return { cls: 'passado', qtd: 0, fechado: true };
+    }
+    const rs = [2, 1].map((c) => reservaNoHorario(c, data, calFiltroMin)).filter(Boolean);
+    if (!rs.length) return { cls: '', qtd: 0 };
+    const tudoPago = rs.every((r) => { const p = contarPagos(r); return p.ok === p.total; });
+    return { cls: tudoPago ? 'pago' : 'pendente', qtd: rs.length };
+  }
   const doDia = dados.reservas.filter((r) => r.data === data);
   const qtd = doDia.length;
   if (!qtd) return { cls: '', qtd };
@@ -602,6 +626,7 @@ function statusDia(data) {
 }
 
 function abrirCalendario() {
+  preencherFiltroHoraCal();
   renderCalendario();
   mostrar('telaCalendario', 'Calendário');
 }
@@ -642,10 +667,17 @@ function renderSlots() {
   const agora = new Date();
   const agoraMin = agora.getHours() * 60 + agora.getMinutes();
   const hoje = hojeISO();
-  const hs = horariosDia(calDia);
+  let hs = horariosDia(calDia);
   if (!hs.length) {
     box.innerHTML = '<p class="sub">Defina o horário de funcionamento no ⚙.</p>';
     return;
+  }
+  if (calFiltroMin != null) {
+    hs = hs.filter((m) => m === calFiltroMin);
+    if (!hs.length) {
+      box.innerHTML = `<p class="sub">Horário ${deMin(calFiltroMin)} fora do expediente neste dia.</p>`;
+      return;
+    }
   }
   hs.forEach((m) => {
     const linha = document.createElement('div');
@@ -679,6 +711,10 @@ function renderSlots() {
 
 $('#calAnt').addEventListener('click', () => { calMes = new Date(calMes.getFullYear(), calMes.getMonth() - 1, 1); renderCalendario(); });
 $('#calProx').addEventListener('click', () => { calMes = new Date(calMes.getFullYear(), calMes.getMonth() + 1, 1); renderCalendario(); });
+$('#calFiltroHora').addEventListener('change', (e) => {
+  calFiltroMin = e.target.value === '' ? null : Number(e.target.value);
+  renderCalendario();
+});
 
 // ---------- Relatório ----------
 let relPeriodo = 'mes';
