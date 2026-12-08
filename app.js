@@ -16,6 +16,8 @@ function carregarLocal() {
   if (!d || !Array.isArray(d.reservas)) d = { precoHora: 0, reservas: [] };
   if (d.abre == null) d.abre = 8;
   if (d.fecha == null) d.fecha = 24;
+  if (d.abreSab == null) d.abreSab = 9;
+  if (d.fechaSab == null) d.fechaSab = 20;
   return d;
 }
 function salvarLocal() { localStorage.setItem(CHAVE, JSON.stringify(dados)); }
@@ -565,9 +567,17 @@ $('#btnExcluir').addEventListener('click', () => {
 let calMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let calDia = hojeISO();
 
-function horariosDia() {
+function expedienteDia(dataISO) {
+  const ehSab = deISO(dataISO).getDay() === 6;
+  return ehSab
+    ? { abre: dados.abreSab, fecha: dados.fechaSab }
+    : { abre: dados.abre, fecha: dados.fecha };
+}
+
+function horariosDia(dataISO) {
+  const exp = expedienteDia(dataISO);
   const mins = [];
-  for (let m = dados.abre * 60; m < dados.fecha * 60; m += 30) mins.push(m);
+  for (let m = exp.abre * 60; m < exp.fecha * 60; m += 30) mins.push(m);
   return mins;
 }
 
@@ -632,7 +642,7 @@ function renderSlots() {
   const agora = new Date();
   const agoraMin = agora.getHours() * 60 + agora.getMinutes();
   const hoje = hojeISO();
-  const hs = horariosDia();
+  const hs = horariosDia(calDia);
   if (!hs.length) {
     box.innerHTML = '<p class="sub">Defina o horário de funcionamento no ⚙.</p>';
     return;
@@ -728,7 +738,14 @@ function dadosRelatorio() {
     .sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
   const lista = campo ? doPeriodo.filter((r) => r.campo === campo) : doPeriodo;
   const s = resumir(lista);
-  const horasAbertas = Math.max(0, dados.fecha - dados.abre) * iv.dias * (campo ? 1 : 2);
+  let horasAbertas = 0;
+  let cur = deISO(iv.ini);
+  for (let i = 0; i < iv.dias; i++) {
+    const exp = expedienteDia(toISO(cur));
+    horasAbertas += Math.max(0, exp.fecha - exp.abre);
+    cur = addDias(cur, 1);
+  }
+  horasAbertas *= (campo ? 1 : 2);
   const ocupacao = horasAbertas ? Math.round((s.horas / horasAbertas) * 100) : 0;
 
   const porCampo = [1, 2].map((c) => ({ campo: c, ...resumir(doPeriodo.filter((r) => r.campo === c)) }));
@@ -897,14 +914,25 @@ $('#btnExportarPdf').addEventListener('click', exportarRelatorioPDF);
 // ---------- Adm ----------
 (function preencherHoras() {
   const abre = $('#admAbre'), fecha = $('#admFecha');
-  for (let h = 0; h <= 23; h++) abre.add(new Option(`${String(h).padStart(2, '0')}:00`, h));
-  for (let h = 1; h <= 24; h++) fecha.add(new Option(h === 24 ? '00:00 (meia-noite)' : `${String(h).padStart(2, '0')}:00`, h));
+  const abreSab = $('#admAbreSab'), fechaSab = $('#admFechaSab');
+  for (let h = 0; h <= 23; h++) {
+    const lbl = `${String(h).padStart(2, '0')}:00`;
+    abre.add(new Option(lbl, h));
+    abreSab.add(new Option(lbl, h));
+  }
+  for (let h = 1; h <= 24; h++) {
+    const lbl = h === 24 ? '00:00 (meia-noite)' : `${String(h).padStart(2, '0')}:00`;
+    fecha.add(new Option(lbl, h));
+    fechaSab.add(new Option(lbl, h));
+  }
 })();
 
 $('#btnAdm').addEventListener('click', () => {
   $('#admPreco').value = dados.precoHora || '';
   $('#admAbre').value = dados.abre;
   $('#admFecha').value = dados.fecha;
+  $('#admAbreSab').value = dados.abreSab;
+  $('#admFechaSab').value = dados.fechaSab;
   $('#dlgAdm').showModal();
 });
 $('#dlgAdm').addEventListener('close', () => {
@@ -913,7 +941,10 @@ $('#dlgAdm').addEventListener('close', () => {
   dados.precoHora = isNaN(v) || v < 0 ? 0 : Math.round(v * 100) / 100;
   let abre = Number($('#admAbre').value), fecha = Number($('#admFecha').value);
   if (fecha <= abre) fecha = Math.min(24, abre + 1);
+  let abreSab = Number($('#admAbreSab').value), fechaSab = Number($('#admFechaSab').value);
+  if (fechaSab <= abreSab) fechaSab = Math.min(24, abreSab + 1);
   dados.abre = abre; dados.fecha = fecha;
+  dados.abreSab = abreSab; dados.fechaSab = fechaSab;
   salvarConfig();
   const fn = historico[historico.length - 1];
   if (fn) fn();
