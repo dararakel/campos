@@ -293,9 +293,11 @@ function atualizarFiltros() {
     ? `Total: <strong>${brl(total)}</strong> (${durTxt(dur)})`
     : '⚠️ Informe o valor da reserva ou defina o valor da hora no ⚙.';
   if (total > 0 && n > 0) txt += `<br>Por jogador: <strong>${brl(valorPorJogador(total, n))}</strong>`;
-  $('#totalPrev').innerHTML = txt;
-
   const data = $('#fData').value;
+  if (data && expedienteDia(data).fechado) {
+    txt = '⚠️ Fechado aos domingos.';
+  }
+  $('#totalPrev').innerHTML = txt;
   const lista = dados.reservas
     .filter((r) => r.campo === campoAtual && r.data === data)
     .sort((a, b) => a.hora.localeCompare(b.hora));
@@ -341,6 +343,7 @@ $('#btnReservar').addEventListener('click', () => {
   const total = lerValorReserva();
   if (total <= 0) { erro.textContent = 'Informe o valor da reserva (ou defina o valor da hora no ⚙).'; return; }
   if (!data || !hora) { erro.textContent = 'Escolha a data e o horário.'; return; }
+  if (expedienteDia(data).fechado) { erro.textContent = 'Fechado aos domingos.'; return; }
   if (!capitao) { erro.textContent = 'Informe o nome do capitão.'; return; }
   const c = conflita(campoAtual, data, hora, dur);
   if (c) { erro.textContent = `Horário ocupado (reserva de ${c.capitao} às ${c.hora}).`; return; }
@@ -570,14 +573,15 @@ let calFiltroIni = null; // minutos desde 00:00 (ou null = sem limite inicial)
 let calFiltroFim = null; // minutos desde 00:00 (ou null = sem limite final)
 
 function expedienteDia(dataISO) {
-  const ehSab = deISO(dataISO).getDay() === 6;
-  return ehSab
-    ? { abre: dados.abreSab, fecha: dados.fechaSab }
-    : { abre: dados.abre, fecha: dados.fecha };
+  const dia = deISO(dataISO).getDay();
+  if (dia === 0) return { abre: 0, fecha: 0, fechado: true };
+  if (dia === 6) return { abre: dados.abreSab, fecha: dados.fechaSab, fechado: false };
+  return { abre: dados.abre, fecha: dados.fecha, fechado: false };
 }
 
 function horariosDia(dataISO) {
   const exp = expedienteDia(dataISO);
+  if (exp.fechado) return [];
   const mins = [];
   for (let m = exp.abre * 60; m < exp.fecha * 60; m += 30) mins.push(m);
   return mins;
@@ -623,9 +627,16 @@ function reservaNoHorario(campo, data, min) {
 }
 
 function statusDia(data) {
+  const exp = expedienteDia(data);
+  if (exp.fechado) {
+    const doDia = dados.reservas.filter((r) => r.data === data);
+    if (!doDia.length) return { cls: 'fechado', qtd: 0, fechado: true };
+    const tudoPago = doDia.every((r) => { const p = contarPagos(r); return p.ok === p.total; });
+    return { cls: tudoPago ? 'pago' : 'pendente', qtd: doDia.length, fechado: true };
+  }
   if (calFiltroIni != null || calFiltroFim != null) {
     const hs = filtrarSlots(horariosDia(data));
-    if (!hs.length) return { cls: 'passado', qtd: 0, fechado: true };
+    if (!hs.length) return { cls: 'passado', qtd: 0 };
     const mapa = new Map();
     hs.forEach((m) => {
       [2, 1].forEach((c) => {
@@ -675,7 +686,7 @@ function renderCalendario() {
     if (iso < hoje) b.classList.add('passado');
     if (iso === hoje) b.classList.add('hoje');
     if (iso === calDia) b.classList.add('sel');
-    b.innerHTML = `${d}${st.qtd ? `<small>${st.qtd} res.</small>` : ''}`;
+    b.innerHTML = `${d}${st.qtd ? `<small>${st.qtd} res.</small>` : (st.fechado ? '<small>Fechado</small>' : '')}`;
     b.addEventListener('click', () => { calDia = iso; renderCalendario(); });
     grid.appendChild(b);
   }
@@ -690,6 +701,10 @@ function renderSlots() {
   const agora = new Date();
   const agoraMin = agora.getHours() * 60 + agora.getMinutes();
   const hoje = hojeISO();
+  if (expedienteDia(calDia).fechado) {
+    box.innerHTML = '<p class="sub">Fechado aos domingos.</p>';
+    return;
+  }
   let hs = horariosDia(calDia);
   if (!hs.length) {
     box.innerHTML = '<p class="sub">Defina o horário de funcionamento no ⚙.</p>';

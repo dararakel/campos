@@ -160,6 +160,7 @@ input:focus, select:focus { outline: 2px solid var(--verde2); border-color: tran
 .cal-dia small { font-size: .65rem; font-weight: 500; color: inherit; opacity: .8; }
 .cal-dia.pago { background: #d1f2dc; color: var(--verde); }
 .cal-dia.pendente { background: #f8c9c3; color: #7a1f14; }
+.cal-dia.fechado { background: #e6ece8; color: var(--cinza); opacity: .7; }
 .cal-dia.passado { opacity: .45; }
 .cal-dia.hoje { border-color: #0b4f8a; }
 .cal-dia.sel { background: var(--verde2); color: #fff; }
