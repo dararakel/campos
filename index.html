@@ -69,7 +69,7 @@
 
     <!-- TELA RELATÓRIO -->
     <section id="telaRelatorio" class="tela hidden">
-      <div class="card">
+      <div id="cardRelFiltros" class="card">
         <div id="relPeriodo" class="segmentos">
           <button data-p="dia">Dia</button>
           <button data-p="semana">Semana</button>
@@ -90,11 +90,15 @@
         </label>
       </div>
       <div id="relKpis" class="kpis"></div>
-      <div class="card">
+      <div id="cardRelPorCampo" class="card">
         <h2>Por campo</h2>
         <div id="relPorCampo"></div>
       </div>
-      <div class="card">
+      <div id="cardRelPorForma" class="card">
+        <h2>Por forma de pagamento</h2>
+        <div id="relPorForma"></div>
+      </div>
+      <div id="cardRelLista" class="card">
         <h2>Reservas do período</h2>
         <ul id="relLista" class="lista-dia"></ul>
       </div>
@@ -148,6 +152,25 @@
       <button id="btnExcluir" class="btn perigo">Excluir reserva</button>
     </section>
   </main>
+
+  <!-- MODAL FORMA DE PAGAMENTO -->
+  <dialog id="dlgPagamento">
+    <div class="card">
+      <h2>Forma de pagamento</h2>
+      <p id="pagInfo" class="pag-info"></p>
+      <div id="pagOpcoes" class="formas-grid">
+        <button type="button" class="btn-forma" data-forma="dinheiro">💵 Dinheiro</button>
+        <button type="button" class="btn-forma" data-forma="pix">⚡ Pix</button>
+        <button type="button" class="btn-forma" data-forma="pix_maquininha">📱 Pix maquininha</button>
+        <button type="button" class="btn-forma" data-forma="credito">💳 Crédito</button>
+        <button type="button" class="btn-forma" data-forma="debito">💳 Débito</button>
+      </div>
+      <div class="acoes" style="margin-top:12px">
+        <button type="button" id="btnPagDesmarcar" class="btn perigo hidden">Desmarcar</button>
+        <button type="button" id="btnPagCancelar" class="btn">Cancelar</button>
+      </div>
+    </div>
+  </dialog>
 
   <!-- MODAL INSTALAR -->
   <dialog id="dlgInstalar">

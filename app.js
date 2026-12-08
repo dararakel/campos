@@ -28,6 +28,8 @@ function setSync(texto, cls = '') {
 }
 
 function rowParaReserva(row) {
+  const rawJog = Array.isArray(row.jogadores) ? row.jogadores : [];
+  const temMetaCap = rawJog.length === 1 && rawJog[0] && rawJog[0]._capitaoMeta;
   return {
     id: String(row.id),
     campo: Number(row.campo),
@@ -38,11 +40,15 @@ function rowParaReserva(row) {
     total: Number(row.total),
     capitao: String(row.capitao || ''),
     capitaoPago: Boolean(row.capitao_pago),
-    jogadores: Array.isArray(row.jogadores) ? row.jogadores : [],
+    capitaoForma: temMetaCap ? (rawJog[0].forma || null) : (row.capitao_forma || null),
+    jogadores: temMetaCap ? [] : rawJog,
   };
 }
 
 function reservaParaRow(r) {
+  const jogDb = (r.jogadores && r.jogadores.length)
+    ? r.jogadores
+    : (r.capitaoForma ? [{ _capitaoMeta: true, forma: r.capitaoForma }] : []);
   return {
     id: r.id,
     campo: r.campo,
@@ -53,7 +59,7 @@ function reservaParaRow(r) {
     total: r.total,
     capitao: r.capitao,
     capitao_pago: Boolean(r.capitaoPago),
-    jogadores: r.jogadores || [],
+    jogadores: jogDb,
     updated_at: new Date().toISOString(),
   };
 }
@@ -162,6 +168,15 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+const FORMAS = [
+  { id: 'dinheiro', nome: 'Dinheiro', curto: 'Dinheiro' },
+  { id: 'pix', nome: 'Pix', curto: 'Pix' },
+  { id: 'pix_maquininha', nome: 'Pix maquininha', curto: 'Pix maq.' },
+  { id: 'credito', nome: 'Crédito', curto: 'Crédito' },
+  { id: 'debito', nome: 'Débito', curto: 'Débito' },
+];
+const formaInfo = (id) => FORMAS.find((f) => f.id === id) || null;
+
 // Divide o total e arredonda os centavos PARA CIMA até o próximo real inteiro
 function valorPorJogador(total, n) {
   if (!n || n < 1) return total;
@@ -169,11 +184,23 @@ function valorPorJogador(total, n) {
   return Math.ceil(centavos / (n * 100));
 }
 
+function valorJogador(r, j) {
+  if (typeof j.valor === 'number' && !isNaN(j.valor) && j.valor >= 0) return j.valor;
+  return valorPorJogador(r.total, r.jogadores.length);
+}
+
 function financeiro(r) {
   const n = r.jogadores.length;
-  const por = valorPorJogador(r.total, n);
-  const previsto = n ? por * n : r.total;
-  const recebido = n ? r.jogadores.filter((j) => j.pago).length * por : (r.capitaoPago ? r.total : 0);
+  if (!n) {
+    const recebido = r.capitaoPago ? r.total : 0;
+    return { previsto: r.total, recebido, pendente: r.total - recebido };
+  }
+  let previsto = 0, recebido = 0;
+  r.jogadores.forEach((j) => {
+    const v = valorJogador(r, j);
+    previsto += v;
+    if (j.pago) recebido += v;
+  });
   return { previsto, recebido, pendente: previsto - recebido };
 }
 
@@ -300,13 +327,15 @@ $('#btnReservar').addEventListener('click', () => {
   const c = conflita(campoAtual, data, hora, dur);
   if (c) { erro.textContent = `Horário ocupado (reserva de ${c.capitao} às ${c.hora}).`; return; }
 
+  const total = dados.precoHora * dur;
+  const por = valorPorJogador(total, n);
   const r = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     campo: campoAtual, data, hora, duracao: dur,
     precoHora: dados.precoHora,
-    total: dados.precoHora * dur,
-    capitao, capitaoPago: false,
-    jogadores: Array.from({ length: n }, (_, i) => ({ nome: `Jogador ${i + 1}`, pago: false })),
+    total,
+    capitao, capitaoPago: false, capitaoForma: null,
+    jogadores: Array.from({ length: n }, (_, i) => ({ nome: `Jogador ${i + 1}`, valor: por, pago: false, forma: null })),
   };
   dados.reservas.push(r);
   salvarReserva(r);
@@ -331,13 +360,14 @@ function renderDetalhe() {
   const r = reservaAtual;
   const n = r.jogadores.length;
   const por = valorPorJogador(r.total, n);
+  const f = financeiro(r);
 
   $('#resumo').innerHTML = `
     <p>📅 ${dataBR(r.data)} · 🕒 ${r.hora}–${fimReserva(r)} (${durTxt(r.duracao)})</p>
     <p>Capitão: <strong>${esc(r.capitao)}</strong></p>
     <p>Total: <strong>${brl(r.total)}</strong> · ${brl(r.precoHora)}/hora</p>
-    <p class="valor">${n ? `${brl(por)} por jogador` : `${brl(r.total)} para o capitão`}</p>
-    ${n ? `<p><small>${n} jogadores · arrecadação: ${brl(por * n)}</small></p>` : ''}
+    <p class="valor">${n ? `${brl(por)} base por jogador` : `${brl(r.total)} para o capitão`}</p>
+    ${n ? `<p><small id="resumoArrecadacao">${n} jogadores · arrecadação: ${brl(f.previsto)} · recebido: ${brl(f.recebido)}</small></p>` : ''}
     <label style="margin-top:12px">Número de jogadores
       <input type="number" id="dJog" min="0" max="50" inputmode="numeric" value="${n || ''}" placeholder="Vazio = capitão paga tudo" />
     </label>`;
@@ -346,14 +376,52 @@ function renderDetalhe() {
   const ul = $('#listaJogadores');
   ul.innerHTML = '';
   if (!n) {
-    ul.appendChild(linhaJogador(r.capitao, r.total, r.capitaoPago, true,
-      (nome) => { r.capitao = nome || r.capitao; },
-      () => { r.capitaoPago = !r.capitaoPago; }));
+    ul.appendChild(linhaJogador({
+      nome: r.capitao,
+      valor: r.total,
+      editavel: false,
+      pago: r.capitaoPago,
+      forma: r.capitaoForma,
+      ehCapitao: true,
+      aoRenomear: (nome) => { r.capitao = nome || r.capitao; },
+      aoAlterarValor: null,
+      aoClicarPagar: () => abrirModalPagamento({
+        titulo: r.capitao,
+        valor: r.total,
+        pago: r.capitaoPago,
+        forma: r.capitaoForma,
+        aoEscolher: (forma) => { r.capitaoPago = true; r.capitaoForma = forma; salvarReserva(r); renderDetalhe(); },
+        aoDesmarcar: () => { r.capitaoPago = false; r.capitaoForma = null; salvarReserva(r); renderDetalhe(); },
+      }),
+    }));
   } else {
     r.jogadores.forEach((j, i) => {
-      ul.appendChild(linhaJogador(j.nome, por, j.pago, false,
-        (nome) => { j.nome = nome || `Jogador ${i + 1}`; },
-        () => { j.pago = !j.pago; }));
+      const valAtual = valorJogador(r, j);
+      ul.appendChild(linhaJogador({
+        nome: j.nome,
+        valor: valAtual,
+        editavel: true,
+        pago: j.pago,
+        forma: j.forma,
+        ehCapitao: false,
+        aoRenomear: (nome) => { j.nome = nome || `Jogador ${i + 1}`; },
+        aoAlterarValor: (v) => {
+          j.valor = v;
+          const el = $('#resumoArrecadacao');
+          if (el) {
+            const fn = financeiro(r);
+            el.textContent = `${n} jogadores · arrecadação: ${brl(fn.previsto)} · recebido: ${brl(fn.recebido)}`;
+          }
+        },
+        aoClicarPagar: () => abrirModalPagamento({
+          titulo: j.nome,
+          valor: valorJogador(r, j),
+          pago: j.pago,
+          forma: j.forma,
+          aoEscolher: (forma) => { j.pago = true; j.forma = forma; salvarReserva(r); renderDetalhe(); },
+          aoDesmarcar: () => { j.pago = false; j.forma = null; salvarReserva(r); renderDetalhe(); },
+        }),
+      }));
     });
   }
   const p = contarPagos(r);
@@ -362,7 +430,7 @@ function renderDetalhe() {
   b.classList.toggle('ok', p.ok === p.total);
 }
 
-function linhaJogador(nome, valor, pago, ehCapitao, aoRenomear, aoPagar) {
+function linhaJogador({ nome, valor, editavel, pago, forma, ehCapitao, aoRenomear, aoAlterarValor, aoClicarPagar }) {
   const li = document.createElement('li');
   if (ehCapitao) li.classList.add('capitao');
   const inp = document.createElement('input');
@@ -380,22 +448,91 @@ function linhaJogador(nome, valor, pago, ehCapitao, aoRenomear, aoPagar) {
     salvarReserva(reservaAtual);
     renderDetalhe();
   });
-  const val = document.createElement('span');
-  val.className = 'val';
-  val.textContent = brl(valor);
+
+  let valEl;
+  if (editavel) {
+    valEl = document.createElement('div');
+    valEl.className = 'val-edit';
+    const cifrao = document.createElement('span');
+    cifrao.textContent = 'R$';
+    const inpVal = document.createElement('input');
+    inpVal.type = 'number';
+    inpVal.min = '0';
+    inpVal.step = '0.01';
+    inpVal.inputMode = 'decimal';
+    inpVal.value = Number(valor.toFixed(2));
+    inpVal.setAttribute('aria-label', 'Valor do jogador');
+    let timerVal = null;
+    const lerValor = () => {
+      const num = parseFloat(String(inpVal.value).replace(',', '.'));
+      return isNaN(num) || num < 0 ? 0 : Math.round(num * 100) / 100;
+    };
+    inpVal.addEventListener('input', () => {
+      aoAlterarValor(lerValor());
+      clearTimeout(timerVal);
+      timerVal = setTimeout(() => salvarReserva(reservaAtual), 500);
+    });
+    inpVal.addEventListener('change', () => {
+      clearTimeout(timerVal);
+      aoAlterarValor(lerValor());
+      salvarReserva(reservaAtual);
+      renderDetalhe();
+    });
+    valEl.append(cifrao, inpVal);
+  } else {
+    valEl = document.createElement('span');
+    valEl.className = 'val';
+    valEl.textContent = brl(valor);
+  }
+
   const ok = document.createElement('button');
   ok.className = 'btn-ok' + (pago ? ' pago' : '');
-  ok.textContent = pago ? '✓ Pago' : 'OK';
-  ok.addEventListener('click', () => { aoPagar(); salvarReserva(reservaAtual); renderDetalhe(); });
-  li.append(inp, val, ok);
+  const fi = formaInfo(forma);
+  ok.textContent = pago ? `✓ ${fi ? fi.curto : 'Pago'}` : 'OK';
+  ok.title = pago && fi ? `Pago em ${fi.nome} (clique para alterar)` : 'Marcar como pago';
+  ok.addEventListener('click', aoClicarPagar);
+  li.append(inp, valEl, ok);
   return li;
 }
+
+// ---------- Modal forma de pagamento ----------
+let pagCtx = null;
+
+function abrirModalPagamento(ctx) {
+  pagCtx = ctx;
+  $('#pagInfo').textContent = `${ctx.titulo} · ${brl(ctx.valor)}`;
+  document.querySelectorAll('#pagOpcoes .btn-forma').forEach((b) => {
+    b.classList.toggle('ativa', ctx.pago && ctx.forma === b.dataset.forma);
+  });
+  $('#btnPagDesmarcar').classList.toggle('hidden', !ctx.pago);
+  $('#dlgPagamento').showModal();
+}
+
+document.querySelectorAll('#pagOpcoes .btn-forma').forEach((b) => {
+  b.addEventListener('click', () => {
+    if (!pagCtx) return;
+    const fn = pagCtx.aoEscolher;
+    pagCtx = null;
+    $('#dlgPagamento').close();
+    fn(b.dataset.forma);
+  });
+});
+$('#btnPagDesmarcar').addEventListener('click', () => {
+  if (!pagCtx) return;
+  const fn = pagCtx.aoDesmarcar;
+  pagCtx = null;
+  $('#dlgPagamento').close();
+  fn();
+});
+$('#btnPagCancelar').addEventListener('click', () => { pagCtx = null; $('#dlgPagamento').close(); });
 
 function alterarNumJogadores(n) {
   const r = reservaAtual;
   n = Math.max(0, Math.min(50, n));
   if (n < r.jogadores.length) r.jogadores = r.jogadores.slice(0, n);
-  while (r.jogadores.length < n) r.jogadores.push({ nome: `Jogador ${r.jogadores.length + 1}`, pago: false });
+  while (r.jogadores.length < n) r.jogadores.push({ nome: `Jogador ${r.jogadores.length + 1}`, pago: false, forma: null });
+  const por = valorPorJogador(r.total, n);
+  r.jogadores.forEach((j) => { j.valor = por; });
   salvarReserva(r);
   renderDetalhe();
 }
@@ -590,6 +727,36 @@ function renderRelatorio() {
   }).join('');
   $('#relPorCampo').innerHTML = `<table class="tabela">
     <tr><th>Campo</th><th>Res.</th><th>Horas</th><th>Recebido</th><th>A receber</th></tr>${linhas}</table>`;
+
+  // Resumo por forma de pagamento
+  const porForma = {};
+  FORMAS.forEach((f) => { porForma[f.id] = { nome: f.nome, qtd: 0, total: 0 }; });
+  let semForma = { nome: 'Não informado', qtd: 0, total: 0 };
+  lista.forEach((r) => {
+    if (!r.jogadores.length) {
+      if (r.capitaoPago) {
+        const dst = porForma[r.capitaoForma] || semForma;
+        dst.qtd++; dst.total += r.total;
+      }
+    } else {
+      r.jogadores.forEach((j) => {
+        if (!j.pago) return;
+        const dst = porForma[j.forma] || semForma;
+        dst.qtd++; dst.total += valorJogador(r, j);
+      });
+    }
+  });
+  let totalQtdF = 0, totalValF = 0;
+  const itensF = [...FORMAS.map((f) => porForma[f.id]), ...(semForma.qtd ? [semForma] : [])];
+  const linhasF = itensF.map((x) => {
+    totalQtdF += x.qtd; totalValF += x.total;
+    return `<tr><td>${x.nome}</td><td>${x.qtd}</td><td>${brl(x.total)}</td></tr>`;
+  }).join('');
+  $('#relPorForma').innerHTML = `<table class="tabela">
+    <tr><th>Forma</th><th>Pagos</th><th>Total</th></tr>
+    ${linhasF}
+    <tr class="total-row"><td>Total recebido</td><td>${totalQtdF}</td><td>${brl(totalValF)}</td></tr>
+  </table>`;
 
   const ul = $('#relLista');
   ul.innerHTML = '';
