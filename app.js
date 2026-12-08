@@ -267,18 +267,30 @@ function abrirReserva(campo, data, hora) {
   if (!$('#fData').value) $('#fData').value = hojeISO();
   if (!$('#fHora').value) $('#fHora').value = '19:00';
   $('#erroReserva').textContent = '';
+  recalcularValorPadrao();
   atualizarFiltros();
   mostrar('telaReserva', `Campo ${campo}`);
 }
 
+function recalcularValorPadrao() {
+  const dur = Number($('#fDuracao').value);
+  const padrao = Math.round(dados.precoHora * dur * 100) / 100;
+  $('#fValor').value = padrao > 0 ? padrao : '';
+}
+
+function lerValorReserva() {
+  const v = parseFloat(String($('#fValor').value).replace(',', '.'));
+  return isNaN(v) || v < 0 ? 0 : Math.round(v * 100) / 100;
+}
+
 function atualizarFiltros() {
   const dur = Number($('#fDuracao').value);
-  const total = dados.precoHora * dur;
+  const total = lerValorReserva();
   const n = Number($('#fJogadores').value);
-  let txt = dados.precoHora
-    ? `Total: <strong>${brl(total)}</strong> (${durTxt(dur)} × ${brl(dados.precoHora)})`
-    : '⚠️ O Adm ainda não definiu o valor da hora (⚙).';
-  if (dados.precoHora && n > 0) txt += `<br>Por jogador: <strong>${brl(valorPorJogador(total, n))}</strong>`;
+  let txt = total > 0
+    ? `Total: <strong>${brl(total)}</strong> (${durTxt(dur)})`
+    : '⚠️ Informe o valor da reserva ou defina o valor da hora no ⚙.';
+  if (total > 0 && n > 0) txt += `<br>Por jogador: <strong>${brl(valorPorJogador(total, n))}</strong>`;
   $('#totalPrev').innerHTML = txt;
 
   const data = $('#fData').value;
@@ -293,7 +305,8 @@ function atualizarFiltros() {
   }
   lista.forEach((r) => ul.appendChild(itemReserva(r, false)));
 }
-['#fData', '#fHora', '#fDuracao', '#fJogadores'].forEach((s) => $(s).addEventListener('input', atualizarFiltros));
+$('#fDuracao').addEventListener('change', () => { recalcularValorPadrao(); atualizarFiltros(); });
+['#fData', '#fHora', '#fValor', '#fJogadores'].forEach((s) => $(s).addEventListener('input', atualizarFiltros));
 
 function itemReserva(r, comData) {
   const li = document.createElement('li');
@@ -321,18 +334,19 @@ $('#btnReservar').addEventListener('click', () => {
   const capitao = $('#fCapitao').value.trim();
   const n = parseInt($('#fJogadores').value, 10) || 0;
 
-  if (!dados.precoHora) { erro.textContent = 'Defina o valor da hora nas configurações do Adm (⚙).'; return; }
+  const total = lerValorReserva();
+  if (total <= 0) { erro.textContent = 'Informe o valor da reserva (ou defina o valor da hora no ⚙).'; return; }
   if (!data || !hora) { erro.textContent = 'Escolha a data e o horário.'; return; }
   if (!capitao) { erro.textContent = 'Informe o nome do capitão.'; return; }
   const c = conflita(campoAtual, data, hora, dur);
   if (c) { erro.textContent = `Horário ocupado (reserva de ${c.capitao} às ${c.hora}).`; return; }
 
-  const total = dados.precoHora * dur;
   const por = valorPorJogador(total, n);
+  const precoHoraEfetivo = Math.round((total / dur) * 100) / 100;
   const r = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     campo: campoAtual, data, hora, duracao: dur,
-    precoHora: dados.precoHora,
+    precoHora: precoHoraEfetivo,
     total,
     capitao, capitaoPago: false, capitaoForma: null,
     jogadores: Array.from({ length: n }, (_, i) => ({ nome: `Jogador ${i + 1}`, valor: por, pago: false, forma: null })),
