@@ -184,8 +184,9 @@ input:focus, select:focus { outline: 2px solid var(--verde2); border-color: tran
 .cal-topo-slots h2 { margin: 0; }
 .cal-filtro {
   display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; color: var(--cinza);
+  flex-wrap: wrap;
 }
-.cal-filtro select { width: auto; margin: 0; padding: 6px 10px; font-size: .9rem; }
+.cal-filtro select { width: auto; margin: 0; padding: 6px 8px; font-size: .88rem; }
 
 .slots-cab, .slot-linha { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 6px; }
 .slots-cab span { font-size: .8rem; font-weight: 700; color: var(--cinza); text-align: center; padding-bottom: 4px; }

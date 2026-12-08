@@ -63,9 +63,12 @@
       <div class="card">
         <div class="cal-topo-slots">
           <h2 id="calDiaTitulo"></h2>
-          <label class="cal-filtro">Horário
-            <select id="calFiltroHora"></select>
-          </label>
+          <div class="cal-filtro">
+            <span>De</span>
+            <select id="calFiltroIni" aria-label="Horário inicial"></select>
+            <span>às</span>
+            <select id="calFiltroFim" aria-label="Horário final"></select>
+          </div>
         </div>
         <div class="slots-cab"><span></span><span>Campo 2</span><span>Campo 1</span></div>
         <div id="calSlots" class="slots"></div>

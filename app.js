@@ -566,7 +566,8 @@ $('#btnExcluir').addEventListener('click', () => {
 // ---------- Calendário ----------
 let calMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let calDia = hojeISO();
-let calFiltroMin = null; // null = todos os horários; número = minutos desde 00:00
+let calFiltroIni = null; // minutos desde 00:00 (ou null = sem limite inicial)
+let calFiltroFim = null; // minutos desde 00:00 (ou null = sem limite final)
 
 function expedienteDia(dataISO) {
   const ehSab = deISO(dataISO).getDay() === 6;
@@ -582,17 +583,34 @@ function horariosDia(dataISO) {
   return mins;
 }
 
+function filtrarSlots(mins) {
+  return mins.filter((m) => {
+    if (calFiltroIni != null && m < calFiltroIni) return false;
+    if (calFiltroFim != null && m >= calFiltroFim) return false;
+    return true;
+  });
+}
+
 function preencherFiltroHoraCal() {
-  const sel = $('#calFiltroHora');
-  if (!sel) return;
+  const selIni = $('#calFiltroIni');
+  const selFim = $('#calFiltroFim');
+  if (!selIni || !selFim) return;
   const minAbre = Math.min(dados.abre, dados.abreSab);
   const maxFecha = Math.max(dados.fecha, dados.fechaSab);
-  sel.innerHTML = '<option value="">Todos</option>';
+
+  selIni.innerHTML = '<option value="">Início</option>';
   for (let m = minAbre * 60; m < maxFecha * 60; m += 30) {
-    sel.add(new Option(deMin(m), String(m)));
+    selIni.add(new Option(deMin(m), String(m)));
   }
-  sel.value = calFiltroMin != null ? String(calFiltroMin) : '';
-  if (sel.value === '') calFiltroMin = null;
+  selFim.innerHTML = '<option value="">Fim</option>';
+  for (let m = minAbre * 60 + 30; m <= maxFecha * 60; m += 30) {
+    selFim.add(new Option(m === 1440 ? '00:00' : deMin(m), String(m)));
+  }
+
+  selIni.value = calFiltroIni != null ? String(calFiltroIni) : '';
+  if (selIni.value === '') calFiltroIni = null;
+  selFim.value = calFiltroFim != null ? String(calFiltroFim) : '';
+  if (selFim.value === '') calFiltroFim = null;
 }
 
 function reservaNoHorario(campo, data, min) {
@@ -605,12 +623,17 @@ function reservaNoHorario(campo, data, min) {
 }
 
 function statusDia(data) {
-  if (calFiltroMin != null) {
-    const exp = expedienteDia(data);
-    if (calFiltroMin < exp.abre * 60 || calFiltroMin >= exp.fecha * 60) {
-      return { cls: 'passado', qtd: 0, fechado: true };
-    }
-    const rs = [2, 1].map((c) => reservaNoHorario(c, data, calFiltroMin)).filter(Boolean);
+  if (calFiltroIni != null || calFiltroFim != null) {
+    const hs = filtrarSlots(horariosDia(data));
+    if (!hs.length) return { cls: 'passado', qtd: 0, fechado: true };
+    const mapa = new Map();
+    hs.forEach((m) => {
+      [2, 1].forEach((c) => {
+        const r = reservaNoHorario(c, data, m);
+        if (r) mapa.set(r.id, r);
+      });
+    });
+    const rs = [...mapa.values()];
     if (!rs.length) return { cls: '', qtd: 0 };
     const tudoPago = rs.every((r) => { const p = contarPagos(r); return p.ok === p.total; });
     return { cls: tudoPago ? 'pago' : 'pendente', qtd: rs.length };
@@ -672,10 +695,10 @@ function renderSlots() {
     box.innerHTML = '<p class="sub">Defina o horário de funcionamento no ⚙.</p>';
     return;
   }
-  if (calFiltroMin != null) {
-    hs = hs.filter((m) => m === calFiltroMin);
+  if (calFiltroIni != null || calFiltroFim != null) {
+    hs = filtrarSlots(hs);
     if (!hs.length) {
-      box.innerHTML = `<p class="sub">Horário ${deMin(calFiltroMin)} fora do expediente neste dia.</p>`;
+      box.innerHTML = '<p class="sub">Nenhum horário dentro deste intervalo neste dia.</p>';
       return;
     }
   }
@@ -711,10 +734,19 @@ function renderSlots() {
 
 $('#calAnt').addEventListener('click', () => { calMes = new Date(calMes.getFullYear(), calMes.getMonth() - 1, 1); renderCalendario(); });
 $('#calProx').addEventListener('click', () => { calMes = new Date(calMes.getFullYear(), calMes.getMonth() + 1, 1); renderCalendario(); });
-$('#calFiltroHora').addEventListener('change', (e) => {
-  calFiltroMin = e.target.value === '' ? null : Number(e.target.value);
+function aoMudarFiltroHora() {
+  const vIni = $('#calFiltroIni').value;
+  const vFim = $('#calFiltroFim').value;
+  calFiltroIni = vIni === '' ? null : Number(vIni);
+  calFiltroFim = vFim === '' ? null : Number(vFim);
+  if (calFiltroIni != null && calFiltroFim != null && calFiltroFim <= calFiltroIni) {
+    calFiltroFim = Math.min(1440, calFiltroIni + 30);
+    $('#calFiltroFim').value = String(calFiltroFim);
+  }
   renderCalendario();
-});
+}
+$('#calFiltroIni').addEventListener('change', aoMudarFiltroHora);
+$('#calFiltroFim').addEventListener('change', aoMudarFiltroHora);
 
 // ---------- Relatório ----------
 let relPeriodo = 'mes';
