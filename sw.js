@@ -1,4 +1,4 @@
-const CACHE = 'campos-v9';
+const CACHE = 'campos-v10';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

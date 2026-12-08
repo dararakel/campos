@@ -249,11 +249,12 @@ dialog .card { margin: 0; }
 
   /* Relatório: filtros em linha, indicadores em 6 colunas, resumos à esquerda + lista à direita */
   #telaRelatorio:not(.hidden) { display: grid; grid-template-columns: 1fr 1.35fr; gap: 0 20px; align-items: start; }
-  #cardRelFiltros { grid-column: 1 / -1; display: flex; align-items: center; gap: 24px; }
+  #cardRelFiltros { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   #cardRelFiltros > * { margin: 0; }
-  #telaRelatorio .segmentos { width: 380px; flex: none; }
-  #telaRelatorio .nav-periodo { flex: 1; }
-  #cardRelFiltros label { width: 200px; flex: none; }
+  #telaRelatorio .segmentos { width: 340px; flex: none; }
+  #telaRelatorio .nav-periodo { flex: 1; min-width: 180px; }
+  #cardRelFiltros label { width: 160px; flex: none; }
+  #cardRelFiltros .btn-pdf { width: auto; flex: none; padding: 11px 16px; white-space: nowrap; }
   #relKpis { grid-column: 1 / -1; grid-template-columns: repeat(6, 1fr); gap: 14px; }
   .kpi { padding: 16px; }
   .kpi strong { font-size: 1.4rem; }
@@ -262,4 +263,11 @@ dialog .card { margin: 0; }
   #cardRelLista { grid-column: 2; grid-row: 3 / span 2; }
 
   dialog { width: 440px; }
+}
+
+@media print {
+  .topbar, .sync-status, #cardRelFiltros { display: none !important; }
+  body { background: #fff; }
+  main { max-width: none; padding: 0; }
+  .card, .kpi { box-shadow: none; border: 1px solid #d5ddd8; break-inside: avoid; }
 }

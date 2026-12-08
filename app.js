@@ -698,70 +698,171 @@ function resumir(lista) {
   }, { qtd: 0, horas: 0, previsto: 0, recebido: 0, pendente: 0 });
 }
 
-function renderRelatorio() {
-  document.querySelectorAll('#relPeriodo button').forEach((b) => b.classList.toggle('ativo', b.dataset.p === relPeriodo));
+function dadosRelatorio() {
   const iv = intervaloRelatorio();
-  $('#relRotulo').textContent = iv.rotulo;
   const campo = Number($('#relCampo').value);
-
   const doPeriodo = dados.reservas
     .filter((r) => r.data >= iv.ini && r.data <= iv.fim)
     .sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
   const lista = campo ? doPeriodo.filter((r) => r.campo === campo) : doPeriodo;
   const s = resumir(lista);
-
   const horasAbertas = Math.max(0, dados.fecha - dados.abre) * iv.dias * (campo ? 1 : 2);
   const ocupacao = horasAbertas ? Math.round((s.horas / horasAbertas) * 100) : 0;
 
-  $('#relKpis').innerHTML = `
-    <div class="kpi"><span>Reservas</span><strong>${s.qtd}</strong></div>
-    <div class="kpi"><span>Horas alugadas</span><strong>${horasTxt(s.horas)}</strong></div>
-    <div class="kpi"><span>Valor previsto</span><strong>${brl(s.previsto)}</strong></div>
-    <div class="kpi"><span>Ocupação</span><strong>${ocupacao}%</strong></div>
-    <div class="kpi verde"><span>Recebido</span><strong>${brl(s.recebido)}</strong></div>
-    <div class="kpi vermelho"><span>A receber</span><strong>${brl(s.pendente)}</strong></div>`;
+  const porCampo = [1, 2].map((c) => ({ campo: c, ...resumir(doPeriodo.filter((r) => r.campo === c)) }));
 
-  const linhas = [1, 2].map((c) => {
-    const x = resumir(doPeriodo.filter((r) => r.campo === c));
-    return `<tr><td>Campo ${c}</td><td>${x.qtd}</td><td>${horasTxt(x.horas)}</td><td>${brl(x.recebido)}</td><td>${brl(x.pendente)}</td></tr>`;
-  }).join('');
-  $('#relPorCampo').innerHTML = `<table class="tabela">
-    <tr><th>Campo</th><th>Res.</th><th>Horas</th><th>Recebido</th><th>A receber</th></tr>${linhas}</table>`;
-
-  // Resumo por forma de pagamento
-  const porForma = {};
-  FORMAS.forEach((f) => { porForma[f.id] = { nome: f.nome, qtd: 0, total: 0 }; });
-  let semForma = { nome: 'Não informado', qtd: 0, total: 0 };
+  const mapaF = {};
+  FORMAS.forEach((f) => { mapaF[f.id] = { nome: f.nome, qtd: 0, total: 0 }; });
+  const semForma = { nome: 'Não informado', qtd: 0, total: 0 };
   lista.forEach((r) => {
     if (!r.jogadores.length) {
       if (r.capitaoPago) {
-        const dst = porForma[r.capitaoForma] || semForma;
+        const dst = mapaF[r.capitaoForma] || semForma;
         dst.qtd++; dst.total += r.total;
       }
     } else {
       r.jogadores.forEach((j) => {
         if (!j.pago) return;
-        const dst = porForma[j.forma] || semForma;
+        const dst = mapaF[j.forma] || semForma;
         dst.qtd++; dst.total += valorJogador(r, j);
       });
     }
   });
-  let totalQtdF = 0, totalValF = 0;
-  const itensF = [...FORMAS.map((f) => porForma[f.id]), ...(semForma.qtd ? [semForma] : [])];
-  const linhasF = itensF.map((x) => {
-    totalQtdF += x.qtd; totalValF += x.total;
-    return `<tr><td>${x.nome}</td><td>${x.qtd}</td><td>${brl(x.total)}</td></tr>`;
-  }).join('');
+  const porForma = [...FORMAS.map((f) => mapaF[f.id]), ...(semForma.qtd ? [semForma] : [])];
+  const totalQtdF = porForma.reduce((a, x) => a + x.qtd, 0);
+  const totalValF = porForma.reduce((a, x) => a + x.total, 0);
+
+  return { iv, campo, doPeriodo, lista, s, ocupacao, porCampo, porForma, totalQtdF, totalValF };
+}
+
+function renderRelatorio() {
+  document.querySelectorAll('#relPeriodo button').forEach((b) => b.classList.toggle('ativo', b.dataset.p === relPeriodo));
+  const d = dadosRelatorio();
+  $('#relRotulo').textContent = d.iv.rotulo;
+
+  $('#relKpis').innerHTML = `
+    <div class="kpi"><span>Reservas</span><strong>${d.s.qtd}</strong></div>
+    <div class="kpi"><span>Horas alugadas</span><strong>${horasTxt(d.s.horas)}</strong></div>
+    <div class="kpi"><span>Valor previsto</span><strong>${brl(d.s.previsto)}</strong></div>
+    <div class="kpi"><span>Ocupação</span><strong>${d.ocupacao}%</strong></div>
+    <div class="kpi verde"><span>Recebido</span><strong>${brl(d.s.recebido)}</strong></div>
+    <div class="kpi vermelho"><span>A receber</span><strong>${brl(d.s.pendente)}</strong></div>`;
+
+  const linhas = d.porCampo.map((x) =>
+    `<tr><td>Campo ${x.campo}</td><td>${x.qtd}</td><td>${horasTxt(x.horas)}</td><td>${brl(x.recebido)}</td><td>${brl(x.pendente)}</td></tr>`
+  ).join('');
+  $('#relPorCampo').innerHTML = `<table class="tabela">
+    <tr><th>Campo</th><th>Res.</th><th>Horas</th><th>Recebido</th><th>A receber</th></tr>${linhas}</table>`;
+
+  const linhasF = d.porForma.map((x) =>
+    `<tr><td>${x.nome}</td><td>${x.qtd}</td><td>${brl(x.total)}</td></tr>`
+  ).join('');
   $('#relPorForma').innerHTML = `<table class="tabela">
     <tr><th>Forma</th><th>Pagos</th><th>Total</th></tr>
     ${linhasF}
-    <tr class="total-row"><td>Total recebido</td><td>${totalQtdF}</td><td>${brl(totalValF)}</td></tr>
+    <tr class="total-row"><td>Total recebido</td><td>${d.totalQtdF}</td><td>${brl(d.totalValF)}</td></tr>
   </table>`;
 
   const ul = $('#relLista');
   ul.innerHTML = '';
-  if (!lista.length) ul.innerHTML = '<li class="vazio">Nenhuma reserva neste período.</li>';
-  else lista.forEach((r) => ul.appendChild(itemReserva(r, true)));
+  if (!d.lista.length) ul.innerHTML = '<li class="vazio">Nenhuma reserva neste período.</li>';
+  else d.lista.forEach((r) => ul.appendChild(itemReserva(r, true)));
+}
+
+function exportarRelatorioPDF() {
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    window.print();
+    return;
+  }
+  const d = dadosRelatorio();
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const verde = [15, 81, 50];
+  const campoTxt = d.campo ? `Campo ${d.campo}` : 'Todos os campos';
+  const periodoNome = { dia: 'Dia', semana: 'Semana', mes: 'Mês', ano: 'Ano' }[relPeriodo] || '';
+  const agora = new Date().toLocaleString('pt-BR');
+
+  // Cabeçalho
+  doc.setFillColor(...verde);
+  doc.rect(0, 0, 210, 26, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(17);
+  doc.setFont(undefined, 'bold');
+  doc.text('Campos — Relatório de Reservas', 14, 12);
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'normal');
+  doc.text(`${periodoNome}: ${d.iv.rotulo}  |  ${campoTxt}`, 14, 19);
+  doc.text(`Gerado em ${agora}`, 196, 19, { align: 'right' });
+
+  let y = 34;
+  doc.setTextColor(29, 43, 36);
+  doc.setFontSize(12);
+  doc.setFont(undefined, 'bold');
+  doc.text('Resumo geral', 14, y);
+  doc.autoTable({
+    startY: y + 3,
+    head: [['Reservas', 'Horas alugadas', 'Valor previsto', 'Ocupação', 'Recebido', 'A receber']],
+    body: [[String(d.s.qtd), horasTxt(d.s.horas), brl(d.s.previsto), `${d.ocupacao}%`, brl(d.s.recebido), brl(d.s.pendente)]],
+    theme: 'grid',
+    headStyles: { fillColor: verde, fontSize: 9 },
+    styles: { fontSize: 9.5, halign: 'center' },
+    margin: { left: 14, right: 14 },
+  });
+
+  y = doc.lastAutoTable.finalY + 9;
+  doc.setFontSize(12);
+  doc.setFont(undefined, 'bold');
+  doc.text('Por campo', 14, y);
+  doc.autoTable({
+    startY: y + 3,
+    head: [['Campo', 'Reservas', 'Horas', 'Recebido', 'A receber']],
+    body: d.porCampo.map((x) => [`Campo ${x.campo}`, String(x.qtd), horasTxt(x.horas), brl(x.recebido), brl(x.pendente)]),
+    theme: 'striped',
+    headStyles: { fillColor: verde, fontSize: 9 },
+    styles: { fontSize: 9 },
+    margin: { left: 14, right: 14 },
+  });
+
+  y = doc.lastAutoTable.finalY + 9;
+  doc.setFontSize(12);
+  doc.setFont(undefined, 'bold');
+  doc.text('Por forma de pagamento', 14, y);
+  doc.autoTable({
+    startY: y + 3,
+    head: [['Forma de pagamento', 'Pagamentos', 'Total']],
+    body: [
+      ...d.porForma.map((x) => [x.nome, String(x.qtd), brl(x.total)]),
+      [{ content: 'Total recebido', styles: { fontStyle: 'bold' } }, { content: String(d.totalQtdF), styles: { fontStyle: 'bold' } }, { content: brl(d.totalValF), styles: { fontStyle: 'bold' } }],
+    ],
+    theme: 'striped',
+    headStyles: { fillColor: verde, fontSize: 9 },
+    styles: { fontSize: 9 },
+    margin: { left: 14, right: 14 },
+  });
+
+  y = doc.lastAutoTable.finalY + 9;
+  doc.setFontSize(12);
+  doc.setFont(undefined, 'bold');
+  doc.text('Reservas do período', 14, y);
+  const bodyRes = d.lista.length
+    ? d.lista.map((r) => {
+        const f = financeiro(r);
+        const p = contarPagos(r);
+        return [dataBR(r.data), `${r.hora}–${fimReserva(r)}`, `Campo ${r.campo}`, r.capitao, `${p.ok}/${p.total}`, brl(f.previsto), brl(f.recebido), brl(f.pendente)];
+      })
+    : [['Nenhuma reserva neste período.', '', '', '', '', '', '', '']];
+  doc.autoTable({
+    startY: y + 3,
+    head: [['Data', 'Horário', 'Campo', 'Capitão', 'Pagos', 'Previsto', 'Recebido', 'A receber']],
+    body: bodyRes,
+    theme: 'striped',
+    headStyles: { fillColor: verde, fontSize: 8.5 },
+    styles: { fontSize: 8.5 },
+    margin: { left: 14, right: 14 },
+  });
+
+  const slug = d.iv.ini + (d.iv.ini !== d.iv.fim ? `_a_${d.iv.fim}` : '');
+  doc.save(`relatorio-campos-${slug}.pdf`);
 }
 
 document.querySelectorAll('#relPeriodo button').forEach((b) =>
@@ -769,6 +870,7 @@ document.querySelectorAll('#relPeriodo button').forEach((b) =>
 $('#relAnt').addEventListener('click', () => moverRelatorio(-1));
 $('#relProx').addEventListener('click', () => moverRelatorio(1));
 $('#relCampo').addEventListener('change', renderRelatorio);
+$('#btnExportarPdf').addEventListener('click', exportarRelatorioPDF);
 
 // ---------- Adm ----------
 (function preencherHoras() {

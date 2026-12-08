@@ -88,6 +88,7 @@
             <option value="2">Campo 2</option>
           </select>
         </label>
+        <button id="btnExportarPdf" type="button" class="btn primario btn-pdf">📄 Exportar PDF</button>
       </div>
       <div id="relKpis" class="kpis"></div>
       <div id="cardRelPorCampo" class="card">
@@ -241,6 +242,8 @@
   </template>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
