@@ -90,8 +90,11 @@ input:focus, select:focus { outline: 2px solid var(--verde2); border-color: tran
 .lista-dia li {
   display: flex; justify-content: space-between; align-items: center;
   padding: 10px; border-radius: 8px; background: var(--fundo); margin-bottom: 6px; cursor: pointer;
+  border-left: 4px solid transparent;
 }
-.lista-dia li.vazio { background: none; color: var(--cinza); cursor: default; }
+.lista-dia li.pago { background: #d1f2dc; border-left-color: var(--verde2); }
+.lista-dia li.pendente { background: #fde2df; border-left-color: var(--vermelho); }
+.lista-dia li.vazio { background: none; color: var(--cinza); cursor: default; border-left: 0; }
 
 .resumo .valor { font-size: 1.6rem; font-weight: 800; color: var(--verde); }
 .resumo p { margin: 4px 0; }
@@ -158,19 +161,21 @@ input:focus, select:focus { outline: 2px solid var(--verde2); border-color: tran
 .cal-dia {
   aspect-ratio: 1; border: 2px solid transparent; border-radius: 8px; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-size: .95rem; font-weight: 600; background: #e3f5e8; color: var(--texto); padding: 0;
+  font-size: .95rem; font-weight: 600; background: #dbeeff; color: #0b4f8a; padding: 0;
 }
-.cal-dia small { font-size: .65rem; font-weight: 500; color: var(--cinza); }
-.cal-dia.parcial { background: #fff1c2; }
-.cal-dia.lotado { background: #f8c9c3; }
+.cal-dia small { font-size: .65rem; font-weight: 500; color: inherit; opacity: .8; }
+.cal-dia.pago { background: #d1f2dc; color: var(--verde); }
+.cal-dia.pendente { background: #f8c9c3; color: #7a1f14; }
 .cal-dia.passado { opacity: .45; }
-.cal-dia.hoje { border-color: var(--verde2); }
+.cal-dia.hoje { border-color: #0b4f8a; }
 .cal-dia.sel { background: var(--verde2); color: #fff; }
 .cal-dia.sel small { color: #fff; }
 .cal-dia.vazio { background: none; cursor: default; }
 .legenda { display: flex; gap: 14px; justify-content: center; margin-top: 12px; font-size: .8rem; color: var(--cinza); }
 .lg { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
-.lg.livre { background: #e3f5e8; } .lg.parcial { background: #fff1c2; } .lg.lotado { background: #f8c9c3; }
+.lg.livre { background: #dbeeff; border: 1px solid #9ecbff; }
+.lg.pago { background: #d1f2dc; border: 1px solid #7dd39e; }
+.lg.pendente { background: #f8c9c3; border: 1px solid #e6958b; }
 
 .slots-cab, .slot-linha { display: grid; grid-template-columns: 56px 1fr 1fr; gap: 6px; }
 .slots-cab span { font-size: .8rem; font-weight: 700; color: var(--cinza); text-align: center; padding-bottom: 4px; }
@@ -180,8 +185,9 @@ input:focus, select:focus { outline: 2px solid var(--verde2); border-color: tran
   border: 0; border-radius: 8px; padding: 8px 6px; font-size: .82rem; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.slot.livre { background: #e3f5e8; color: var(--verde); font-weight: 600; }
-.slot.ocupado { background: #f8c9c3; color: #7a1f14; font-weight: 600; }
+.slot.livre { background: #dbeeff; color: #0b4f8a; font-weight: 600; }
+.slot.pago { background: #d1f2dc; color: var(--verde); font-weight: 600; }
+.slot.pendente { background: #f8c9c3; color: #7a1f14; font-weight: 600; }
 .slot.passado { opacity: .45; }
 .slot.livre.passado { cursor: default; }
 

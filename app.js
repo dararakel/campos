@@ -311,9 +311,11 @@ $('#fDuracao').addEventListener('change', () => { recalcularValorPadrao(); atual
 function itemReserva(r, comData) {
   const li = document.createElement('li');
   const p = contarPagos(r);
+  const pagoTudo = p.ok === p.total;
+  li.className = pagoTudo ? 'pago' : 'pendente';
   const info = comData ? `<small>${dataBR(r.data)} · Campo ${r.campo} · ${brl(financeiro(r).previsto)}</small>` : '';
   li.innerHTML = `<span><strong>${r.hora}–${fimReserva(r)}</strong> · ${esc(r.capitao)}${info}</span>
-    <span class="badge ${p.ok === p.total ? 'ok' : ''}">${p.ok}/${p.total} pagos</span>`;
+    <span class="badge ${pagoTudo ? 'ok' : ''}">${p.ok}/${p.total} pagos</span>`;
   li.addEventListener('click', () => ir(() => abrirDetalhe(r.id)));
   return li;
 }
@@ -579,12 +581,14 @@ function reservaNoHorario(campo, data, min) {
 }
 
 function statusDia(data) {
-  const hs = horariosDia();
-  let ocupados = 0;
-  [1, 2].forEach((c) => hs.forEach((h) => { if (reservaNoHorario(c, data, h)) ocupados++; }));
-  const qtd = dados.reservas.filter((r) => r.data === data).length;
+  const doDia = dados.reservas.filter((r) => r.data === data);
+  const qtd = doDia.length;
   if (!qtd) return { cls: '', qtd };
-  return { cls: ocupados >= hs.length * 2 ? 'lotado' : 'parcial', qtd };
+  const tudoPago = doDia.every((r) => {
+    const p = contarPagos(r);
+    return p.ok === p.total;
+  });
+  return { cls: tudoPago ? 'pago' : 'pendente', qtd };
 }
 
 function abrirCalendario() {
@@ -642,12 +646,15 @@ function renderSlots() {
     [2, 1].forEach((c) => {
       const r = reservaNoHorario(c, calDia, m);
       const b = document.createElement('button');
-      b.className = 'slot ' + (r ? 'ocupado' : 'livre') + (passado ? ' passado' : '');
       if (r) {
+        const p = contarPagos(r);
+        const pagoTudo = p.ok === p.total;
+        b.className = 'slot ' + (pagoTudo ? 'pago' : 'pendente') + (passado ? ' passado' : '');
         b.textContent = r.capitao;
-        b.title = `${r.hora}–${fimReserva(r)} · ${r.capitao}`;
+        b.title = `${r.hora}–${fimReserva(r)} · ${r.capitao} (${p.ok}/${p.total} pagos)`;
         b.addEventListener('click', () => ir(() => abrirDetalhe(r.id)));
       } else {
+        b.className = 'slot livre' + (passado ? ' passado' : '');
         b.textContent = 'Livre';
         if (!passado) b.addEventListener('click', () => {
           const d = calDia;
