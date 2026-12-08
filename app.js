@@ -492,3 +492,43 @@ inicio();
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+
+// ---------- Instalação PWA ----------
+let promptInstalacao = null;
+
+function estaInstalado() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function atualizarBotaoInstalar() {
+  const box = $('#boxInstalar');
+  if (!box) return;
+  box.classList.toggle('hidden', estaInstalado());
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  promptInstalacao = e;
+  atualizarBotaoInstalar();
+});
+
+window.addEventListener('appinstalled', () => {
+  promptInstalacao = null;
+  atualizarBotaoInstalar();
+});
+
+const btnInstalar = $('#btnInstalar');
+if (btnInstalar) {
+  btnInstalar.addEventListener('click', async () => {
+    if (promptInstalacao) {
+      promptInstalacao.prompt();
+      const { outcome } = await promptInstalacao.userChoice;
+      if (outcome === 'accepted') promptInstalacao = null;
+      atualizarBotaoInstalar();
+    } else {
+      $('#dlgInstalar').showModal();
+    }
+  });
+}
+
+atualizarBotaoInstalar();

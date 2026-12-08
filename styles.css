@@ -24,7 +24,14 @@ body {
   padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
   box-shadow: 0 2px 8px rgba(0,0,0,.2);
 }
-.topbar h1 { margin: 0; font-size: 1.3rem; flex: 1; text-align: center; }
+.topbar .titulo-wrap {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1;
+}
+.topbar .logo-topo {
+  width: 30px; height: 30px; border-radius: 7px; object-fit: cover;
+  box-shadow: 0 1px 4px rgba(0,0,0,.3);
+}
+.topbar h1 { margin: 0; font-size: 1.3rem; }
 .icon-btn {
   width: 40px; height: 40px; border: 0; border-radius: 50%;
   background: rgba(255,255,255,.15); color: #fff; font-size: 1.3rem; cursor: pointer;
@@ -104,6 +111,10 @@ input:focus, select:focus { outline: 2px solid var(--verde2); border-color: tran
 
 /* ---- Início ---- */
 .acoes-inicio { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.box-instalar { margin-top: 10px; }
+.btn.instalar { background: #fff; color: var(--verde); border: 1.5px solid var(--verde2); }
+.texto-ajuda { font-size: .92rem; line-height: 1.45; margin: 0 0 10px; color: var(--texto); }
+.texto-ajuda code { background: var(--fundo); padding: 2px 5px; border-radius: 4px; font-size: .85rem; word-break: break-all; }
 
 /* ---- Navegação de período ---- */
 .nav-periodo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -185,7 +196,7 @@ dialog .card { margin: 0; }
   /* Início: campos maiores, centralizados, cabendo na altura da tela */
   #telaInicio .sub { font-size: 1.1rem; }
   #telaInicio .campos { max-width: min(820px, calc((100vh - 300px) * 1.3 + 48px)); margin: 0 auto; gap: 48px; }
-  #telaInicio .preco-info, #telaInicio .acoes-inicio { max-width: 520px; margin-left: auto; margin-right: auto; }
+  #telaInicio .preco-info, #telaInicio .acoes-inicio, #telaInicio .box-instalar { max-width: 520px; margin-left: auto; margin-right: auto; }
   #telaInicio .preco-info { font-size: 1.1rem; }
 
   /* Reserva: filtros + capitão à esquerda, reservas do dia à direita */

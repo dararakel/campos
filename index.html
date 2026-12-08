@@ -7,8 +7,10 @@
   <meta name="theme-color" content="#0f5132" />
   <meta name="description" content="Aluguel de campos de futebol por hora" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" href="icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png" />
+  <link rel="shortcut icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Campos" />
   <link rel="stylesheet" href="styles.css" />
@@ -16,7 +18,10 @@
 <body>
   <header class="topbar">
     <button id="btnVoltar" class="icon-btn hidden" aria-label="Voltar">&#8592;</button>
-    <h1 id="titulo">Campos</h1>
+    <div class="titulo-wrap">
+      <img src="icons/icon-192.png" alt="" class="logo-topo" />
+      <h1 id="titulo">Campos</h1>
+    </div>
     <button id="btnAdm" class="icon-btn" aria-label="Configurações do Adm">&#9881;</button>
   </header>
 
@@ -32,6 +37,9 @@
       <div class="acoes-inicio">
         <button id="btnCalendario" class="btn">📅 Calendário</button>
         <button id="btnRelatorio" class="btn primario">📊 Relatório</button>
+      </div>
+      <div id="boxInstalar" class="box-instalar">
+        <button id="btnInstalar" class="btn instalar">📲 Instalar App no PC / Celular</button>
       </div>
     </section>
 
@@ -139,6 +147,25 @@
       <button id="btnExcluir" class="btn perigo">Excluir reserva</button>
     </section>
   </main>
+
+  <!-- MODAL INSTALAR -->
+  <dialog id="dlgInstalar">
+    <form method="dialog" class="card">
+      <h2>Instalar o app Campos</h2>
+      <p class="texto-ajuda">
+        <strong>No PC (Chrome ou Edge):</strong> abra <code>https://dararakel.github.io/campos/</code> no Chrome ou Edge e clique no ícone de instalar na barra de endereço (ou no menu ⋮ → <em>Transmitir, salvar e compartilhar</em> → <em>Instalar página como app</em>).
+      </p>
+      <p class="texto-ajuda">
+        <strong>No Android (Chrome):</strong> menu ⋮ → <em>Instalar app</em>.
+      </p>
+      <p class="texto-ajuda">
+        <strong>No iPhone (Safari):</strong> botão Compartilhar → <em>Adicionar à Tela de Início</em>.
+      </p>
+      <div class="acoes">
+        <button value="ok" class="btn primario">Entendi</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- MODAL ADM -->
   <dialog id="dlgAdm">
