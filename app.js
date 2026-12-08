@@ -1,18 +1,144 @@
 'use strict';
 
-// ---------- Armazenamento ----------
-const CHAVE = 'campos_dados_v1';
-let dados = carregar();
+// ---------- Supabase (nuvem) + LocalStorage (cache offline) ----------
+const SUPABASE_URL = 'https://clfpzvipmqrmyizgwopj.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_-YBFBXIIbx3uvYBxdZbrWA_vaSh7a9u';
+const sb = (window.supabase && window.supabase.createClient)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
 
-function carregar() {
+const CHAVE = 'campos_dados_v1';
+let dados = carregarLocal();
+
+function carregarLocal() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(CHAVE)); } catch (e) { /* ignora */ }
   if (!d || !Array.isArray(d.reservas)) d = { precoHora: 0, reservas: [] };
-  if (d.abre == null) d.abre = 8;    // hora de abertura
-  if (d.fecha == null) d.fecha = 24; // hora de fechamento (24 = meia-noite)
+  if (d.abre == null) d.abre = 8;
+  if (d.fecha == null) d.fecha = 24;
   return d;
 }
-function salvar() { localStorage.setItem(CHAVE, JSON.stringify(dados)); }
+function salvarLocal() { localStorage.setItem(CHAVE, JSON.stringify(dados)); }
+
+function setSync(texto, cls = '') {
+  const el = document.querySelector('#syncStatus');
+  if (!el) return;
+  el.textContent = texto;
+  el.className = 'sync-status' + (cls ? ' ' + cls : '');
+}
+
+function rowParaReserva(row) {
+  return {
+    id: String(row.id),
+    campo: Number(row.campo),
+    data: String(row.data).slice(0, 10),
+    hora: String(row.hora).slice(0, 5),
+    duracao: Number(row.duracao),
+    precoHora: Number(row.preco_hora),
+    total: Number(row.total),
+    capitao: String(row.capitao || ''),
+    capitaoPago: Boolean(row.capitao_pago),
+    jogadores: Array.isArray(row.jogadores) ? row.jogadores : [],
+  };
+}
+
+function reservaParaRow(r) {
+  return {
+    id: r.id,
+    campo: r.campo,
+    data: r.data,
+    hora: r.hora,
+    duracao: r.duracao,
+    preco_hora: r.precoHora,
+    total: r.total,
+    capitao: r.capitao,
+    capitao_pago: Boolean(r.capitaoPago),
+    jogadores: r.jogadores || [],
+    updated_at: new Date().toISOString(),
+  };
+}
+
+async function sincronizar() {
+  if (!sb) { setSync('⚠️ Modo offline (salvo no aparelho)', 'erro'); return; }
+  setSync('☁️ Sincronizando…');
+  try {
+    const [cfgRes, resRes] = await Promise.all([
+      sb.from('config').select('*').eq('id', 1).maybeSingle(),
+      sb.from('reservas').select('*').order('data', { ascending: true }).order('hora', { ascending: true }),
+    ]);
+    if (cfgRes.error) throw cfgRes.error;
+    if (resRes.error) throw resRes.error;
+
+    if (cfgRes.data) {
+      dados.precoHora = Number(cfgRes.data.preco_hora) || 0;
+      dados.abre = Number(cfgRes.data.abre ?? 8);
+      dados.fecha = Number(cfgRes.data.fecha ?? 24);
+    }
+    dados.reservas = (resRes.data || []).map(rowParaReserva);
+    salvarLocal();
+    reRenderSeguro();
+    setSync('☁️ Dados salvos na nuvem', 'ok');
+  } catch (err) {
+    console.error('Erro ao sincronizar Supabase:', err);
+    setSync('⚠️ Sem conexão (usando dados locais)', 'erro');
+  }
+}
+
+async function salvarConfig() {
+  salvarLocal();
+  if (!sb) return;
+  setSync('☁️ Salvando…');
+  try {
+    const { error } = await sb.from('config').upsert({
+      id: 1,
+      preco_hora: dados.precoHora,
+      abre: dados.abre,
+      fecha: dados.fecha,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw error;
+    setSync('☁️ Salvo na nuvem', 'ok');
+  } catch (err) {
+    console.error('Erro ao salvar config:', err);
+    setSync('⚠️ Erro ao salvar na nuvem (salvo local)', 'erro');
+  }
+}
+
+async function salvarReserva(r) {
+  salvarLocal();
+  if (!sb) return;
+  setSync('☁️ Salvando…');
+  try {
+    const { error } = await sb.from('reservas').upsert(reservaParaRow(r));
+    if (error) throw error;
+    setSync('☁️ Salvo na nuvem', 'ok');
+  } catch (err) {
+    console.error('Erro ao salvar reserva:', err);
+    setSync('⚠️ Erro ao salvar na nuvem (salvo local)', 'erro');
+  }
+}
+
+async function excluirReservaRemota(id) {
+  salvarLocal();
+  if (!sb) return;
+  setSync('☁️ Excluindo…');
+  try {
+    const { error } = await sb.from('reservas').delete().eq('id', id);
+    if (error) throw error;
+    setSync('☁️ Salvo na nuvem', 'ok');
+  } catch (err) {
+    console.error('Erro ao excluir reserva:', err);
+    setSync('⚠️ Erro ao excluir na nuvem', 'erro');
+  }
+}
+
+function iniciarRealtime() {
+  if (!sb) return;
+  sb.channel('campos-sync')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'config' }, () => sincronizar())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'reservas' }, () => sincronizar())
+    .subscribe();
+}
 
 // ---------- Utilidades ----------
 const $ = (s) => document.querySelector(s);
@@ -75,6 +201,14 @@ function voltar() {
   fn ? fn() : inicio();
 }
 function inicio() { historico = [telaInicio]; telaInicio(); }
+
+function reRenderSeguro() {
+  // Não interrompe digitação ativa num campo de texto
+  const ativo = document.activeElement;
+  if (ativo && (ativo.tagName === 'INPUT' || ativo.tagName === 'SELECT')) return;
+  const fn = historico[historico.length - 1];
+  if (fn) fn();
+}
 
 $('#btnVoltar').addEventListener('click', voltar);
 
@@ -167,7 +301,7 @@ $('#btnReservar').addEventListener('click', () => {
   if (c) { erro.textContent = `Horário ocupado (reserva de ${c.capitao} às ${c.hora}).`; return; }
 
   const r = {
-    id: Date.now().toString(36),
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     campo: campoAtual, data, hora, duracao: dur,
     precoHora: dados.precoHora,
     total: dados.precoHora * dur,
@@ -175,10 +309,10 @@ $('#btnReservar').addEventListener('click', () => {
     jogadores: Array.from({ length: n }, (_, i) => ({ nome: `Jogador ${i + 1}`, pago: false })),
   };
   dados.reservas.push(r);
-  salvar();
+  salvarReserva(r);
   $('#fCapitao').value = '';
   $('#fJogadores').value = '';
-  $('#fHora').value = fimReserva(r); // sugere o próximo horário livre
+  $('#fHora').value = fimReserva(r);
   ir(() => abrirDetalhe(r.id));
 });
 
@@ -235,14 +369,24 @@ function linhaJogador(nome, valor, pago, ehCapitao, aoRenomear, aoPagar) {
   inp.type = 'text';
   inp.value = nome;
   inp.setAttribute('aria-label', 'Nome do jogador');
-  inp.addEventListener('change', () => { aoRenomear(inp.value.trim()); salvar(); renderDetalhe(); });
+  let timer = null;
+  inp.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { aoRenomear(inp.value.trim()); salvarReserva(reservaAtual); }, 500);
+  });
+  inp.addEventListener('change', () => {
+    clearTimeout(timer);
+    aoRenomear(inp.value.trim());
+    salvarReserva(reservaAtual);
+    renderDetalhe();
+  });
   const val = document.createElement('span');
   val.className = 'val';
   val.textContent = brl(valor);
   const ok = document.createElement('button');
   ok.className = 'btn-ok' + (pago ? ' pago' : '');
   ok.textContent = pago ? '✓ Pago' : 'OK';
-  ok.addEventListener('click', () => { aoPagar(); salvar(); renderDetalhe(); });
+  ok.addEventListener('click', () => { aoPagar(); salvarReserva(reservaAtual); renderDetalhe(); });
   li.append(inp, val, ok);
   return li;
 }
@@ -252,14 +396,15 @@ function alterarNumJogadores(n) {
   n = Math.max(0, Math.min(50, n));
   if (n < r.jogadores.length) r.jogadores = r.jogadores.slice(0, n);
   while (r.jogadores.length < n) r.jogadores.push({ nome: `Jogador ${r.jogadores.length + 1}`, pago: false });
-  salvar();
+  salvarReserva(r);
   renderDetalhe();
 }
 
 $('#btnExcluir').addEventListener('click', () => {
   if (!confirm('Excluir esta reserva?')) return;
-  dados.reservas = dados.reservas.filter((r) => r.id !== reservaAtual.id);
-  salvar();
+  const id = reservaAtual.id;
+  dados.reservas = dados.reservas.filter((r) => r.id !== id);
+  excluirReservaRemota(id);
   voltar();
 });
 
@@ -267,14 +412,12 @@ $('#btnExcluir').addEventListener('click', () => {
 let calMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let calDia = hojeISO();
 
-// Horários (de hora em hora) do funcionamento
 function horariosDia() {
   const hs = [];
   for (let h = dados.abre; h < dados.fecha; h++) hs.push(h);
   return hs;
 }
 
-// Reserva que ocupa (mesmo que em parte) o horário h:00–h+1:00
 function reservaNoHorario(campo, data, h) {
   const ini = h * 60, fim = ini + 60;
   return dados.reservas.find((r) => {
@@ -480,18 +623,10 @@ $('#dlgAdm').addEventListener('close', () => {
   let abre = Number($('#admAbre').value), fecha = Number($('#admFecha').value);
   if (fecha <= abre) fecha = Math.min(24, abre + 1);
   dados.abre = abre; dados.fecha = fecha;
-  salvar();
-  // re-renderiza a tela atual
+  salvarConfig();
   const fn = historico[historico.length - 1];
   if (fn) fn();
 });
-
-// ---------- Início ----------
-inicio();
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-}
 
 // ---------- Instalação PWA ----------
 let promptInstalacao = null;
@@ -532,3 +667,12 @@ if (btnInstalar) {
 }
 
 atualizarBotaoInstalar();
+
+// ---------- Início ----------
+inicio();
+sincronizar();
+iniciarRealtime();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

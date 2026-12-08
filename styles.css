@@ -39,6 +39,12 @@ body {
 #btnVoltar.hidden { display: block !important; visibility: hidden; }
 
 main { max-width: 720px; margin: 0 auto; padding: 16px; }
+.sync-status {
+  text-align: center; font-size: .78rem; color: var(--cinza);
+  margin: -6px 0 10px; min-height: 1.2em;
+}
+.sync-status.ok { color: var(--verde2); }
+.sync-status.erro { color: var(--vermelho); }
 .sub { text-align: center; color: var(--cinza); margin: 4px 0 16px; }
 
 .campos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

@@ -1,4 +1,4 @@
-const CACHE = 'campos-v6';
+const CACHE = 'campos-v7';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -11,9 +11,9 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
-// Rede primeiro (sempre pega a versão mais nova); sem internet, usa o cache
+// Rede primeiro apenas para arquivos do próprio app (nunca intercepta Supabase)
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
   e.respondWith(
     fetch(e.request).then((resp) => {
       const copia = resp.clone();
