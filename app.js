@@ -936,38 +936,64 @@ function renderSlots() {
       return;
     }
   }
-  hs.forEach((m) => {
-    const linha = document.createElement('div');
-    linha.className = 'slot-linha';
+  const renderizados = { 1: new Set(), 2: new Set() };
+  hs.forEach((m, idx) => {
+    const rowNum = idx + 1;
     const hora = deMin(m);
     const horaFim = deMin(m + 30);
-    linha.innerHTML = `<span class="slot-hora">${hora}–${horaFim}</span>`;
+    const spHora = document.createElement('span');
+    spHora.className = 'slot-hora';
+    spHora.style.gridColumn = '1';
+    spHora.style.gridRow = String(rowNum);
+    spHora.textContent = `${hora}–${horaFim}`;
+    box.appendChild(spHora);
+
     const passado = calDia < hoje || (calDia === hoje && (m + 30) <= agoraMin);
-    [2, 1].forEach((c) => {
+    [2, 1].forEach((c, colIdx) => {
+      const gridCol = String(colIdx + 2);
       const r = reservaNoHorario(c, calDia, m);
-      const b = document.createElement('button');
       if (r) {
+        if (renderizados[c].has(r.id)) return;
+        renderizados[c].add(r.id);
+        let span = 1;
+        while (idx + span < hs.length) {
+          const prox = reservaNoHorario(c, calDia, hs[idx + span]);
+          if (prox && prox.id === r.id) span++;
+          else break;
+        }
+        const b = document.createElement('button');
         const p = contarPagos(r);
         const pagoTudo = p.ok === p.total;
-        b.className = 'slot ' + (pagoTudo ? 'pago' : 'pendente') + (passado ? ' passado' : '');
-        b.textContent = r.capitao;
-        b.title = `${r.hora}–${fimReserva(r)} · ${r.capitao} (${p.ok}/${p.total} pagos)`;
+        const fim = fimReserva(r);
+        const fimPassado = calDia < hoje || (calDia === hoje && (paraMin(r.hora) + r.duracao * 60) <= agoraMin);
+        b.className = 'slot ' + (pagoTudo ? 'pago' : 'pendente') + (fimPassado ? ' passado' : '');
+        b.style.gridColumn = gridCol;
+        b.style.gridRow = `${rowNum} / span ${span}`;
+        b.innerHTML = `<strong>${esc(r.capitao)}</strong><small>${r.hora}–${fim}</small>`;
+        b.title = `${r.hora}–${fim} · ${r.capitao} (${p.ok}/${p.total} pagos)`;
         b.addEventListener('click', () => ir(() => abrirDetalhe(r.id)));
+        box.appendChild(b);
       } else if (!campoAbertoNoMin(c, calDia, m)) {
+        const b = document.createElement('button');
         b.className = 'slot fechado';
+        b.style.gridColumn = gridCol;
+        b.style.gridRow = String(rowNum);
         b.textContent = 'Fechado';
         b.disabled = true;
+        box.appendChild(b);
       } else {
+        const b = document.createElement('button');
         b.className = 'slot livre' + (passado ? ' passado' : '');
+        b.style.gridColumn = gridCol;
+        b.style.gridRow = String(rowNum);
         b.textContent = 'Livre';
         b.addEventListener('click', () => {
           const d = calDia;
           ir(() => abrirReserva(c, d, hora));
         });
+        box.appendChild(b);
       }
-      linha.appendChild(b);
     });
-    box.appendChild(linha);
   });
 }
 
