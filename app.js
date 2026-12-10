@@ -219,8 +219,8 @@ const deMin = (m) => {
   m = ((m % 1440) + 1440) % 1440;
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 };
-const durTxt = (d) => (d % 1 ? `${Math.floor(d)}h30` : `${d}h`);
-const horasTxt = (h) => (h % 1 ? `${Math.floor(h)}h30` : `${h}h`);
+const durTxt = (d) => (d < 1 ? '30min' : (d % 1 ? `${Math.floor(d)}h30` : `${d}h`));
+const horasTxt = (h) => (h > 0 && h < 1 ? '30min' : (h % 1 ? `${Math.floor(h)}h30` : `${h}h`));
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const addDias = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -447,11 +447,25 @@ function abrirDetalhe(id) {
   mostrar('telaDetalhe', `Campo ${reservaAtual.campo}`);
 }
 
+const OPCOES_DUR = [
+  { v: 0.5, t: '30 min' },
+  { v: 1, t: '1 hora' },
+  { v: 1.5, t: '1h30' },
+  { v: 2, t: '2 horas' },
+  { v: 2.5, t: '2h30' },
+  { v: 3, t: '3 horas' },
+  { v: 3.5, t: '3h30' },
+  { v: 4, t: '4 horas' },
+];
+
 function renderDetalhe() {
   const r = reservaAtual;
   const n = r.jogadores.length;
   const por = valorPorJogador(r.total, n);
   const f = financeiro(r);
+  const optsDur = OPCOES_DUR.map((o) =>
+    `<option value="${o.v}" ${Number(r.duracao) === o.v ? 'selected' : ''}>${o.t}</option>`
+  ).join('');
 
   $('#resumo').innerHTML = `
     <p>📅 ${dataBR(r.data)} · 🕒 ${r.hora}–${fimReserva(r)} (${durTxt(r.duracao)})</p>
@@ -459,9 +473,68 @@ function renderDetalhe() {
     <p>Total: <strong>${brl(r.total)}</strong> · ${brl(r.precoHora)}/hora</p>
     <p class="valor">${n ? `${brl(por)} base por jogador` : `${brl(r.total)} para o capitão`}</p>
     ${n ? `<p><small id="resumoArrecadacao">${n} jogadores · arrecadação: ${brl(f.previsto)} · recebido: ${brl(f.recebido)}</small></p>` : ''}
-    <label style="margin-top:12px">Número de jogadores
-      <input type="number" id="dJog" min="0" max="50" inputmode="numeric" value="${n || ''}" placeholder="Vazio = capitão paga tudo" />
-    </label>`;
+    <div class="grid2" style="margin-top:12px">
+      <label>Horário
+        <input type="time" id="dHora" step="1800" value="${r.hora}" />
+      </label>
+      <label>Duração
+        <select id="dDuracao">${optsDur}</select>
+      </label>
+    </div>
+    <div class="grid2">
+      <label>Valor total (R$)
+        <input type="number" id="dTotal" min="0" step="0.01" inputmode="decimal" value="${Number(r.total.toFixed(2))}" />
+      </label>
+      <label>Jogadores
+        <input type="number" id="dJog" min="0" max="50" inputmode="numeric" value="${n || ''}" placeholder="Vazio = capitão" />
+      </label>
+    </div>
+    <p id="erroDetalhe" class="erro"></p>`;
+
+  const atualizarHorarioDuracao = () => {
+    const novaHora = $('#dHora').value;
+    const novaDur = Number($('#dDuracao').value);
+    const erro = $('#erroDetalhe');
+    if (!novaHora || !novaDur) return;
+    const c = conflita(r.campo, r.data, novaHora, novaDur, r.id);
+    if (c) {
+      erro.textContent = `Horário ocupado (reserva de ${c.capitao} das ${c.hora} às ${fimReserva(c)}).`;
+      $('#dHora').value = r.hora;
+      $('#dDuracao').value = String(r.duracao);
+      return;
+    }
+    erro.textContent = '';
+    const mudouDur = novaDur !== r.duracao;
+    r.hora = novaHora;
+    if (mudouDur) {
+      const baseHora = r.precoHora > 0 ? r.precoHora : dados.precoHora;
+      r.duracao = novaDur;
+      if (baseHora > 0) {
+        r.total = Math.round(baseHora * novaDur * 100) / 100;
+        if (r.jogadores.length) {
+          const novoPor = valorPorJogador(r.total, r.jogadores.length);
+          r.jogadores.forEach((j) => { j.valor = novoPor; });
+        }
+      }
+    }
+    salvarReserva(r);
+    renderDetalhe();
+  };
+
+  $('#dHora').addEventListener('change', atualizarHorarioDuracao);
+  $('#dDuracao').addEventListener('change', atualizarHorarioDuracao);
+  $('#dTotal').addEventListener('change', (e) => {
+    const num = parseFloat(String(e.target.value).replace(',', '.'));
+    const novoTotal = isNaN(num) || num < 0 ? 0 : Math.round(num * 100) / 100;
+    r.total = novoTotal;
+    r.precoHora = r.duracao > 0 ? Math.round((novoTotal / r.duracao) * 100) / 100 : novoTotal;
+    if (r.jogadores.length) {
+      const novoPor = valorPorJogador(r.total, r.jogadores.length);
+      r.jogadores.forEach((j) => { j.valor = novoPor; });
+    }
+    salvarReserva(r);
+    renderDetalhe();
+  });
   $('#dJog').addEventListener('change', (e) => alterarNumJogadores(parseInt(e.target.value, 10) || 0));
 
   const ul = $('#listaJogadores');
