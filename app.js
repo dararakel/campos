@@ -940,7 +940,8 @@ function renderSlots() {
     const linha = document.createElement('div');
     linha.className = 'slot-linha';
     const hora = deMin(m);
-    linha.innerHTML = `<span class="slot-hora">${hora}</span>`;
+    const horaFim = deMin(m + 30);
+    linha.innerHTML = `<span class="slot-hora">${hora}–${horaFim}</span>`;
     const passado = calDia < hoje || (calDia === hoje && (m + 30) <= agoraMin);
     [2, 1].forEach((c) => {
       const r = reservaNoHorario(c, calDia, m);
@@ -959,7 +960,7 @@ function renderSlots() {
       } else {
         b.className = 'slot livre' + (passado ? ' passado' : '');
         b.textContent = 'Livre';
-        if (!passado) b.addEventListener('click', () => {
+        b.addEventListener('click', () => {
           const d = calDia;
           ir(() => abrirReserva(c, d, hora));
         });
